@@ -6,12 +6,6 @@ import type { SVGProps } from "react";
  * `currentColor`.
  */
 const PATHS = {
-  feather: (
-    <>
-      <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" fill="currentColor" fillOpacity=".9" />
-      <path d="M16 8 2 22M17.5 15H9" />
-    </>
-  ),
   user: (
     <>
       <circle cx="12" cy="8" r="4" />

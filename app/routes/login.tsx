@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Form, redirect, useActionData } from "react-router";
 
 import { Icon } from "~/components/ui/icons";
+import { Logo } from "~/components/ui/logo";
 import {
   authenticateToken,
   buildAuthCookie,
@@ -121,7 +122,7 @@ export default function LoginRoute() {
           noValidate
         >
           <p className="flex items-center gap-2 text-lg">
-            <Icon className="size-6" name="feather" />
+            <Logo className="size-6" />
             soap <span className="text-term-muted">/</span> ehr
           </p>
           <h1 className="mt-6 text-2xl font-medium">{t("login.title")}</h1>
