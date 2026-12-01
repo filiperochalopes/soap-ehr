@@ -2,7 +2,6 @@ import { useId, useRef, useState, type DragEvent } from "react";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { ZodError } from "zod";
 
-import { ThemeToggle } from "~/components/theme-toggle";
 import { requireUserSession } from "~/lib/auth.server";
 import { getExportOverview } from "~/lib/export.server";
 import { env } from "~/lib/env.server";
@@ -870,22 +869,6 @@ export default function SettingsRoute() {
 
   return (
     <div className="space-y-6">
-      <section className="panel space-y-4 p-6">
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--muted)]">
-            Appearance
-          </p>
-          <h2 className="text-2xl font-semibold tracking-tight">Settings</h2>
-          <p className="max-w-2xl text-sm text-[color:var(--muted)]">
-            Theme preference is stored locally in this browser. Use the selector below to switch
-            between system, light, and dark mode.
-          </p>
-        </div>
-        <div className="rounded-3xl border border-black/5 bg-black/[0.03] p-5 dark:border-white/10 dark:bg-white/[0.03]">
-          <ThemeToggle />
-        </div>
-      </section>
-
       <TimeZoneSettings
         timePreview={timePreview}
         timeZone={timeZone}

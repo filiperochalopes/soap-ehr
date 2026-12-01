@@ -9,26 +9,16 @@ import {
   ScrollRestoration,
 } from "react-router";
 
-const themeScript = `
-(() => {
-  const key = "theme-preference";
-  const root = document.documentElement;
-  const stored = localStorage.getItem(key) || "system";
-  const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  root.dataset.theme = stored;
-  root.classList.toggle("dark", stored === "dark" || (stored === "system" && systemDark));
-})();
-`;
-
 export function Layout({ children }: { children: React.ReactNode }) {
+  // Só tema escuro: a classe `dark` é fixa, para que as variantes `dark:` valham em todas as páginas.
   return (
-    <html lang="pt-BR">
+    <html className="dark" lang="pt-BR">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="dark" />
         <Meta />
         <Links />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         {children}

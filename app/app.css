@@ -1,57 +1,57 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Tema v0.3: terminal escuro (só tema escuro). Fontes do sistema: Helvetica Neue para texto e
+ * títulos, monoespaçada para metadados. Nenhuma fonte externa é carregada.
+ * As variáveis abaixo são o ponto de ligação das páginas antigas (`var(--muted)` etc.).
+ */
 @layer base {
   :root {
-    color-scheme: light;
-    --page-bg: #fdfaf4;
-    --page-ink: #132238;
-    --panel: rgba(255, 255, 255, 0.76);
-    --panel-border: rgba(19, 34, 56, 0.1);
-    --muted: #5f6b7c;
-    --accent: #c2410c;
-    --accent-soft: rgba(194, 65, 12, 0.12);
-  }
-
-  .dark {
     color-scheme: dark;
-    --page-bg: #09101d;
-    --page-ink: #ebf1f8;
-    --panel: rgba(15, 23, 42, 0.82);
-    --panel-border: rgba(226, 232, 240, 0.12);
-    --muted: #a6b1c2;
-    --accent: #f97316;
-    --accent-soft: rgba(249, 115, 22, 0.16);
+    --page-bg: #2c2f27;
+    --page-ink: #ecebe3;
+    --foreground: #ecebe3;
+    --panel: #33362d;
+    --panel-border: #4b4f43;
+    --muted: #b5b4a8;
+    --accent: #a8c47e;
+    --accent-ink: #1d2414;
+    --accent-soft: rgba(168, 196, 126, 0.14);
   }
 
   html {
-    @apply min-h-full bg-transparent;
+    @apply min-h-full;
   }
 
   body {
     color: var(--page-ink);
     background-color: var(--page-bg);
-    background-image:
-      radial-gradient(circle at top left, rgba(234, 216, 176, 0.45), transparent 28%),
-      radial-gradient(circle at top right, rgba(194, 65, 12, 0.12), transparent 32%),
-      linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 70%);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
-    background-size: 100% 520px;
-    @apply min-h-screen antialiased;
+    @apply min-h-screen font-sans antialiased;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
   }
 
   input,
   textarea,
   select {
-    @apply rounded-xl border px-3 py-2 text-sm shadow-sm;
+    @apply rounded border px-3 py-2 text-sm;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, 0.84);
+    background: var(--page-bg);
     border-color: var(--panel-border);
     color: var(--page-ink);
+  }
+
+  input:focus,
+  textarea:focus,
+  select:focus {
+    @apply outline-none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
 
   input:not([type="checkbox"]):not([type="radio"]),
@@ -63,12 +63,7 @@
   input[type="checkbox"],
   input[type="radio"] {
     @apply h-4 w-4 shrink-0 rounded border p-0 shadow-none;
-  }
-
-  .dark input,
-  .dark textarea,
-  .dark select {
-    background: rgba(15, 23, 42, 0.92);
+    accent-color: var(--accent);
   }
 
   textarea {
@@ -80,49 +75,23 @@
   .panel {
     background: var(--panel);
     border: 1px solid var(--panel-border);
-    @apply rounded-3xl shadow-sm backdrop-blur;
+    @apply rounded;
   }
 
-  .panel-spotlight {
-    background:
-      radial-gradient(circle at top right, rgba(168, 85, 247, 0.16), transparent 34%),
-      linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(217, 70, 239, 0.04)),
-      var(--panel);
-    border-color: rgba(139, 92, 246, 0.22);
-  }
-
-  .dark .panel-spotlight {
-    background:
-      radial-gradient(circle at top right, rgba(192, 132, 252, 0.22), transparent 38%),
-      linear-gradient(135deg, rgba(91, 33, 182, 0.26), rgba(76, 29, 149, 0.12)),
-      var(--panel);
-    border-color: rgba(196, 181, 253, 0.2);
-  }
-
+  /* Destaques antigos (resumo IA): sem gradiente, só a borda em acento. */
+  .panel-spotlight,
   .panel-spotlight-emerald {
-    background:
-      radial-gradient(circle at top right, rgba(16, 185, 129, 0.18), transparent 34%),
-      linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(20, 184, 166, 0.04)),
-      var(--panel);
-    border-color: rgba(16, 185, 129, 0.22);
-  }
-
-  .dark .panel-spotlight-emerald {
-    background:
-      radial-gradient(circle at top right, rgba(74, 222, 128, 0.22), transparent 38%),
-      linear-gradient(135deg, rgba(6, 95, 70, 0.28), rgba(4, 120, 87, 0.14)),
-      var(--panel);
-    border-color: rgba(167, 243, 208, 0.2);
+    background: var(--panel);
+    border-color: var(--accent);
   }
 
   .summary-shimmer {
-    background:
-      linear-gradient(
-        90deg,
-        rgba(139, 92, 246, 0.1) 0%,
-        rgba(196, 181, 253, 0.45) 50%,
-        rgba(139, 92, 246, 0.1) 100%
-      );
+    background: linear-gradient(
+      90deg,
+      var(--accent-soft) 0%,
+      rgba(168, 196, 126, 0.32) 50%,
+      var(--accent-soft) 100%
+    );
     background-size: 220% 100%;
     animation: summary-shimmer 1.35s linear infinite;
   }
@@ -144,44 +113,30 @@
   }
 
   .button-primary {
-    @apply inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90;
     background: var(--accent);
+    color: var(--accent-ink);
+    @apply inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .button-secondary {
-    background: var(--accent-soft);
+    background: transparent;
     color: var(--page-ink);
     border: 1px solid var(--panel-border);
-    @apply inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition hover:opacity-90;
+    @apply inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium transition hover:border-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  .button-tonal-violet {
-    background: rgba(139, 92, 246, 0.18);
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    color: rgb(91, 33, 182);
-    @apply inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
-  }
-
-  .dark .button-tonal-violet {
-    background: rgba(139, 92, 246, 0.3);
-    color: rgb(221, 214, 254);
-  }
-
+  /* Botões "tonais" antigos (violeta e esmeralda) agora usam o acento único do tema. */
+  .button-tonal-violet,
   .button-tonal-emerald {
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid rgba(16, 185, 129, 0.32);
-    color: rgb(6, 95, 70);
-    @apply inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
-  }
-
-  .dark .button-tonal-emerald {
-    background: rgba(16, 185, 129, 0.3);
-    color: rgb(167, 243, 208);
+    background: var(--accent-soft);
+    border: 1px solid rgba(168, 196, 126, 0.4);
+    color: var(--accent);
+    @apply inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .field-label {
     color: var(--muted);
-    @apply mb-1 block text-xs font-semibold uppercase tracking-[0.18em];
+    @apply mb-1 block font-mono text-xs uppercase tracking-widest;
   }
 
   .privacy-blur {
@@ -246,20 +201,15 @@
   }
 
   .mcp-result thead tr {
-    background: rgba(16, 185, 129, 0.1);
+    background: var(--accent-soft);
   }
 
   .mcp-result th,
   .mcp-result td {
-    border: 1px solid rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--panel-border);
     padding: 0.45rem 0.75rem;
     text-align: left;
     vertical-align: top;
-  }
-
-  .dark .mcp-result th,
-  .dark .mcp-result td {
-    border-color: rgba(255, 255, 255, 0.12);
   }
 
   .mcp-result th {
@@ -271,10 +221,6 @@
   }
 
   .mcp-result tr:nth-child(even) td {
-    background: rgba(0, 0, 0, 0.03);
-  }
-
-  .dark .mcp-result tr:nth-child(even) td {
     background: rgba(255, 255, 255, 0.03);
   }
 
