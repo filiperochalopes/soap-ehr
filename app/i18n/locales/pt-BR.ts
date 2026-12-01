@@ -30,16 +30,14 @@ const ptBR = {
   },
   login: {
     accessToken: "Token de acesso",
-    eyebrow: "soap-ehr · laboratório de padrões clínicos",
-    heading: "Um registro clínico, padrões complementares de dados em saúde.",
-    intro:
-      "Composições canônicas inspiradas em openEHR sustentam o fluxo clínico, o FHIR expõe as APIs de interoperabilidade e o OMOP CDM é a projeção analítica derivada.",
+    hideToken: "Ocultar token",
+    personalAccess: "Acesso pessoal e seguro",
+    showToken: "Mostrar token",
     submit: "Entrar",
-    tokenHelp: "O mesmo token vale para o app web e para chamadas de API com Bearer.",
+    subtitle: "Digite seu token de acesso.",
+    title: "Acessar prontuário",
     tokenNotRecognized: "Token não reconhecido ou inativo.",
-    tokenPlaceholder: "Cole o token gerado pela CLI",
-    tokenRequired: "O token é obrigatório",
-    signIn: "Entre com seu token",
+    tokenRequired: "Informe o token de acesso.",
   },
 };
 

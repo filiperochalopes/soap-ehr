@@ -46,12 +46,17 @@
     color: var(--page-ink);
   }
 
-  input:focus,
+  /*
+   * O plugin @tailwindcss/forms pinta o foco de azul (--tw-ring-color). O seletor com [type] tem
+   * mais especificidade que os dele, então o anel de foco passa a usar o acento do tema.
+   */
+  input[type]:focus,
+  input:not([type]):focus,
   textarea:focus,
   select:focus {
     @apply outline-none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    --tw-ring-color: var(--accent);
   }
 
   input:not([type="checkbox"]):not([type="radio"]),
