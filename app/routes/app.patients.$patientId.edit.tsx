@@ -300,14 +300,14 @@ export default function EditPatientRoute() {
                 </p>
               </div>
 
-              <Form className="mt-6 flex flex-col gap-3 md:flex-row" method="get">
+              <Form className="mt-6 flex flex-col gap-3 md:flex-row" method="get" preventScrollReset>
                 <input
                   className="w-full"
                   defaultValue={mergeQuery}
                   name="mergeQ"
                   placeholder="Search active patient by name or identifier"
                 />
-                <button className="button-secondary" type="submit">
+                <button className="button-secondary shrink-0 whitespace-nowrap" type="submit">
                   Search target
                 </button>
               </Form>

@@ -68,7 +68,13 @@
   input[type="checkbox"],
   input[type="radio"] {
     @apply h-4 w-4 shrink-0 rounded border p-0 shadow-none;
-    accent-color: var(--accent);
+    /* O plugin @tailwindcss/forms pinta o marcado com currentColor: com o acento, o fundo fica verde e o "V" branco. */
+    color: var(--accent);
+  }
+
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    border-color: var(--accent);
   }
 
   textarea {

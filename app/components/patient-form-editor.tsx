@@ -168,17 +168,17 @@ export function PatientFormEditor(props: {
         </label>
         <label className="block md:col-span-2">
           <span className="field-label">Draft</span>
-          <div className="mt-2 flex items-start gap-3 rounded-2xl border border-black/10 px-4 py-3">
+          <div className="mt-2 flex items-center gap-3 rounded border border-[color:var(--panel-border)] px-4 py-2">
             <input
               defaultChecked={props.initialValues.isDraft}
               name="isDraft"
               type="checkbox"
               onChange={(event) => setIsDraft(event.target.checked)}
             />
-            <div className="space-y-1 text-sm text-[color:var(--muted)]">
-              <p>Mark as pending when the patient still has incomplete registration data.</p>
-              <p>Use this when the birth date is still unknown and must be completed later.</p>
-            </div>
+            <p className="text-sm text-[color:var(--muted)]">
+              Mark as pending when the patient still has incomplete registration data. Use this when
+              the birth date is still unknown and must be completed later.
+            </p>
           </div>
         </label>
         {props.showActiveField ? (
