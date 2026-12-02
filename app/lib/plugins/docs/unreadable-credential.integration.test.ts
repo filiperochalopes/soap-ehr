@@ -22,6 +22,7 @@ if (url) {
 test("an unreadable Docs credential reads as not configured, and can be registered again", { skip }, async () => {
   const { prisma } = await import("~/lib/prisma.server");
   const { getDocsIntegrationSettings, setDocsIntegrationSettings } = await import("~/lib/plugins/docs/integration.server");
+  const { getPluginCredential, PluginCredentialUnreadableError } = await import("~/lib/plugin-credentials.server");
 
   const user = await prisma.authUser.create({ data: { crm: `V${process.pid}`, crmUf: "NA", fullName: `Dr zunread${process.pid}` } });
   const originalError = console.error;
@@ -38,6 +39,9 @@ test("an unreadable Docs credential reads as not configured, and can be register
       data: { encryptedSecret: [version, iv, randomBytes(16).toString("base64url"), ciphertext].join(":") },
       where: { id: stored.id },
     });
+
+    // the credentials module says so with its own error, which any plugin can recognise (MeuExame shows its message)
+    await assert.rejects(getPluginCredential(user.id, "docs"), (error) => error instanceof PluginCredentialUnreadableError && /Configurações/.test(error.message));
 
     console.error = (...args: unknown[]) => void logged.push(args);
     const settings = await getDocsIntegrationSettings(user.id);

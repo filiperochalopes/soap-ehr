@@ -13,6 +13,7 @@ import { env } from "~/lib/env.server";
 import { decodePluginSecretEncryptionKey } from "~/lib/plugin-secret-key.server";
 import {
   getPluginCredential,
+  PluginCredentialUnreadableError,
   hasPluginCredential,
   removePluginCredential,
   setPluginCredential,
@@ -101,10 +102,14 @@ async function getCredential(userId: number) {
   try {
     return parseDocsCredential(await getPluginCredential(userId, PLUGIN_ID));
   } catch (error) {
-    // Credencial que não abre mais (chave de criptografia trocada ou valor danificado): vale como
-    // "não configurada" para que o prontuário e as Configurações carreguem e o médico cadastre a
-    // chave de novo. Nunca registra o conteúdo, só o motivo.
-    console.error("Credencial do Docs ilegível; cadastre a API key de novo em Configurações.", error instanceof Error ? error.message : "erro desconhecido");
+    // Credencial que não abre mais: vale como "não configurada" para que o prontuário e as
+    // Configurações carreguem e o médico cadastre a chave de novo. Qualquer outra falha (banco,
+    // por exemplo) continua subindo, e o log nunca leva o conteúdo.
+    if (!(error instanceof PluginCredentialUnreadableError)) {
+      throw error;
+    }
+
+    console.error("Credencial do Docs ilegível; cadastre a API key de novo em Configurações.");
     return null;
   }
 }

@@ -60,11 +60,30 @@ export async function hasPluginCredential(userId: number, pluginId: string) {
   );
 }
 
+/**
+ * A credencial guardada não abre mais (chave de criptografia trocada, valor danificado). Quem lê
+ * pode tratá-la como "não configurada"; a mensagem já serve para mostrar ao médico.
+ */
+export class PluginCredentialUnreadableError extends Error {
+  constructor() {
+    super("A credencial deste plugin não pôde ser lida. Cadastre-a de novo em Configurações.");
+    this.name = "PluginCredentialUnreadableError";
+  }
+}
+
 export async function getPluginCredential(userId: number, pluginId: string) {
   const credential = await prisma.userPluginCredential.findUnique({
     where: { userId_pluginId: { pluginId, userId } },
   });
-  return credential ? decryptPluginSecret(credential.encryptedSecret) : null;
+  if (!credential) {
+    return null;
+  }
+
+  try {
+    return decryptPluginSecret(credential.encryptedSecret);
+  } catch {
+    throw new PluginCredentialUnreadableError();
+  }
 }
 
 export async function setPluginCredential(input: {
