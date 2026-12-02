@@ -343,7 +343,7 @@ function DocsDocumentLauncher(props: {
       {open ? (
         <div
           className={[
-            "absolute right-0 z-30 w-full overflow-hidden rounded border border-term-line bg-term-panel p-1 shadow-2xl shadow-black/40",
+            "absolute right-0 z-30 w-full min-w-64 overflow-hidden rounded border border-term-line bg-term-panel p-1 shadow-2xl shadow-black/40",
             dropUp ? "bottom-full mb-2" : "top-full mt-2",
           ].join(" ")}
         >
@@ -425,6 +425,9 @@ function SoapNoteForm(props: {
     if (props.resetDraft) {
       clearEncryptedDraft(storageKey);
       setFormState(emptyState);
+      // O salvamento já marcou como consumidas as sugestões do Docs pendentes; sem isto o box ficava
+      // na tela e inseria, no atendimento seguinte, um texto que pertencia ao que acabou de ser salvo.
+      setDocsSuggestion(null);
       setDraftRestored(true);
       return;
     }
