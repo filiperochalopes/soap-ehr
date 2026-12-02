@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useFetcher, useNavigate } from "react-router";
+import { Link, useFetcher } from "react-router";
 
 import { Icon } from "~/components/ui/icons";
+import { useDraftGuard } from "~/components/windows/draft-guard";
 import { useWindows } from "~/components/windows/window-provider";
 import type { PatientSearchRow } from "~/lib/patient-search-view";
 import { moveSelection } from "~/lib/windows/list-selection";
+import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { cn } from "~/lib/utils";
-
-export const SEARCH_WINDOW_ID = "search";
 
 type SearchResult = { patients: PatientSearchRow[]; total: number };
 
@@ -25,7 +25,7 @@ function formatBirthDate(value: string | null) {
 export function SearchWindowContent(props: { blur: boolean }) {
   const { t } = useTranslation();
   const { close } = useWindows();
-  const navigate = useNavigate();
+  const { openPatient } = useDraftGuard();
   const fetcher = useFetcher<SearchResult>();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -49,9 +49,9 @@ export function SearchWindowContent(props: { blur: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `fetcher` muda a cada resposta
   }, [query]);
 
+  // Abre direto, ou mostra a trava de rascunho; a janela só fecha se o prontuário abrir.
   function openRecord(patient: PatientSearchRow) {
-    close(SEARCH_WINDOW_ID);
-    navigate(`/patients/${patient.id}/soap`);
+    openPatient({ patientId: patient.id });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {

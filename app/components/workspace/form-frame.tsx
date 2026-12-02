@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Form } from "react-router";
 
+import { ENCOUNTER_FORM_ID } from "~/components/windows/draft-guard";
 import { cn } from "~/lib/utils";
 
 /**
@@ -30,7 +31,7 @@ export function FormFrame(props: {
           {props.draftActive ? t("soapForm.draftSaved") : t("soapForm.draftNone")}
         </span>
       </div>
-      <Form className="flex min-h-0 flex-1 flex-col" method="post">
+      <Form className="flex min-h-0 flex-1 flex-col" id={ENCOUNTER_FORM_ID} method="post">
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-8 pb-6 pt-4 max-md:px-4">{props.children}</div>
         <div
           className="mx-8 flex flex-wrap items-center gap-2 border-t border-term-line py-2 max-md:mx-4"

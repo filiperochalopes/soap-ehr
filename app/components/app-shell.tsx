@@ -5,9 +5,10 @@ import { Form, Link, NavLink, Outlet, useFetcher, useLoaderData, useMatches } fr
 import { Icon } from "~/components/ui/icons";
 import { Logo } from "~/components/ui/logo";
 import { ToastProvider } from "~/components/toast";
-import { SEARCH_WINDOW_ID } from "~/components/windows/search-window";
 import { WindowHost } from "~/components/windows/window-host";
+import { DraftGuardProvider } from "~/components/windows/draft-guard";
 import { WindowProvider, useWindows } from "~/components/windows/window-provider";
+import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { APP_VERSION } from "~/lib/app-version";
 import { cn } from "~/lib/utils";
 
@@ -156,7 +157,9 @@ export function AppShell() {
   return (
     <ToastProvider>
       <WindowProvider>
-        <ShellBody />
+        <DraftGuardProvider>
+          <ShellBody />
+        </DraftGuardProvider>
       </WindowProvider>
     </ToastProvider>
   );

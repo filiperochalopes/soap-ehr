@@ -16,6 +16,7 @@ import { ZodError } from "zod";
 import { type ClinicalHistoryItem } from "~/components/clinical-history";
 import { AttachmentsCard } from "~/components/attachments/AttachmentsCard";
 import { Icon } from "~/components/ui/icons";
+import { useCurrentPatientRecord, useDraftGuard, useReportLiveDraft } from "~/components/windows/draft-guard";
 import { FormFrame, FormTab, NoteSection } from "~/components/workspace/form-frame";
 import { HistoryPanel } from "~/components/workspace/history-panel";
 import { PatientBar } from "~/components/workspace/patient-bar";
@@ -473,6 +474,7 @@ function SoapNoteForm(props: {
   }, [draftRestored, formState, hasUnsavedChanges, storageKey]);
 
   useBeforeUnloadWarning(hasUnsavedChanges);
+  useReportLiveDraft(hasUnsavedChanges);
 
   useEffect(() => {
     if (!docsSuggestion && props.initialDocsSuggestions[0]) {
@@ -773,6 +775,7 @@ function NarrativeNoteForm(props: {
   }, [draftRestored, formState, hasUnsavedChanges, storageKey]);
 
   useBeforeUnloadWarning(hasUnsavedChanges);
+  useReportLiveDraft(hasUnsavedChanges);
 
   return (
     <FormFrame
@@ -1101,6 +1104,8 @@ export default function SoapRoute() {
   const [pluginsTab, setPluginsTab] = useState<PluginsTab>("history");
   const [panelOpen, setPanelOpen] = useState(false);
   const { t } = useTranslation();
+  const { cancelPendingOpen, consumePendingOpen } = useDraftGuard();
+  useCurrentPatientRecord(patient.id);
 
   const draftStorageKey = linkedAppointment
     ? `patient:${patient.id}:appointment:${linkedAppointment.id}:draft:soap`
@@ -1126,16 +1131,19 @@ export default function SoapRoute() {
       clearEncryptedDraft(`patient:${patient.id}:draft:narrative`);
     }
 
-    navigate(`/patients/${patient.id}/soap`, { replace: true });
-  }, [navigate, patient.id, savedType]);
+    // "Salvar e abrir" (trava de rascunho): salvo e confirmado, segue para o prontuário escolhido.
+    navigate(consumePendingOpen() ?? `/patients/${patient.id}/soap`, { replace: true });
+  }, [consumePendingOpen, navigate, patient.id, savedType]);
 
   useEffect(() => {
     if (actionData?.error) {
+      // O salvamento falhou: "Salvar e abrir" não deve abrir o outro prontuário numa próxima tentativa.
+      cancelPendingOpen();
       showToast({
         message: `Não foi possível salvar. Seu rascunho foi mantido. ${actionData.error}`,
       });
     }
-  }, [actionData?.error, showToast]);
+  }, [actionData?.error, cancelPendingOpen, showToast]);
 
   useEffect(() => {
     if (contextError) {

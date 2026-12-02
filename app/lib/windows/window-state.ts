@@ -16,6 +16,9 @@ export type Size = { height: number; width: number };
 /** Região da tela onde as janelas podem ficar (entre o cabeçalho e o rodapé). */
 export type Area = { height: number; left: number; top: number; width: number };
 
+/** Id da janela "Buscar paciente" (a única aberta por atalho de teclado). */
+export const SEARCH_WINDOW_ID = "search";
+
 /** Deslocamento de cada janela nova em relação à anterior, em múltiplos da grade de 8 pontos. */
 export const CASCADE_STEP = 32;
 

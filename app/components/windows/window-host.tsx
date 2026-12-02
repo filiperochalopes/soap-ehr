@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 
-import { SEARCH_WINDOW_ID, SearchWindowContent } from "~/components/windows/search-window";
+import { SearchWindowContent } from "~/components/windows/search-window";
 import { WindowFrame } from "~/components/windows/window-frame";
 import { useWindows } from "~/components/windows/window-provider";
+import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 
 /**
  * Desenha as janelas abertas. Cada tipo de janela é reconhecido pelo id; as demais (detalhes,

@@ -13,6 +13,7 @@ const NEW_LAYOUT_FILES: string[] = [
   "app/components/app-shell.tsx",
   "app/components/ui/icons.tsx",
   "app/components/ui/logo.tsx",
+  "app/components/windows/draft-guard.tsx",
   "app/components/windows/search-window.tsx",
   "app/components/windows/window-frame.tsx",
   "app/components/windows/window-host.tsx",

@@ -40,6 +40,12 @@ const ptBR = {
     sectionS: "Subjetivo",
     title: "Histórico do paciente",
   },
+  draftLock: {
+    body: "Há texto deste atendimento que ainda não foi salvo. Salve para abrir outro paciente ou continue escrevendo. O rascunho não é apagado.",
+    keepWriting: "Continuar escrevendo",
+    saveAndOpen: "Salvar e abrir",
+    title: "Atendimento em andamento",
+  },
   search: {
     countMany: "{{count}} pacientes",
     countOne: "1 paciente",

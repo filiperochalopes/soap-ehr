@@ -187,6 +187,35 @@ export function clearEncryptedDraft(storageKey: string) {
   window.sessionStorage.removeItem(storageKey);
 }
 
+/**
+ * Existe rascunho guardado cuja chave começa por `keyPrefix` (ex.: `patient:7:`)? O formulário só
+ * mantém o rascunho enquanto há texto e o apaga quando fica vazio, então a presença da chave é o
+ * sinal de "tem texto não salvo", inclusive o da outra aba (SOAP/Narrativa) e o de uma consulta.
+ * Olha também o `sessionStorage`, onde o rascunho fica sem cifra se o navegador não tem Web Crypto.
+ * Síncrona, e nunca lança: armazenamento bloqueado conta como "sem rascunho".
+ */
+export function hasStoredDraft(
+  keyPrefix: string,
+  storages: { local: Pick<Storage, "key" | "length">; session: Pick<Storage, "key" | "length"> } | null = null,
+): boolean {
+  try {
+    const { local, session } =
+      storages ?? (typeof window === "undefined" ? { local: null, session: null } : { local: window.localStorage, session: window.sessionStorage });
+    const scan = (storage: Pick<Storage, "key" | "length"> | null, prefix: string) => {
+      for (let index = 0; storage && index < storage.length; index += 1) {
+        if (storage.key(index)?.startsWith(prefix)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    return scan(local, `${LOCAL_PREFIX}${keyPrefix}`) || scan(session, keyPrefix);
+  } catch {
+    return false;
+  }
+}
+
 export async function migratePlainSessionDraft<T extends Record<string, string>>(
   storageKey: string,
 ) {
