@@ -9,7 +9,17 @@ import { findOffGridClasses } from "./grid";
  * antigas (configurações, lista, edição) seguem a escala antiga até serem refeitas. Cada arquivo
  * entra aqui no mesmo commit em que nasce.
  */
-const NEW_LAYOUT_FILES: string[] = ["app/components/ui/icons.tsx", "app/components/ui/logo.tsx", "app/routes/login.tsx"];
+const NEW_LAYOUT_FILES: string[] = [
+  "app/components/app-shell.tsx",
+  "app/components/ui/icons.tsx",
+  "app/components/ui/logo.tsx",
+  "app/components/workspace/form-frame.tsx",
+  "app/components/workspace/history-panel.tsx",
+  "app/components/workspace/patient-bar.tsx",
+  "app/components/workspace/plugin-boundary.tsx",
+  "app/components/workspace/plugins-panel.tsx",
+  "app/routes/login.tsx",
+];
 
 test("steps on the grid are accepted: even steps, 0 and the 4px half step", () => {
   const source = `

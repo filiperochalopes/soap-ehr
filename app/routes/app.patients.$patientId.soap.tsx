@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Form,
   Link,
@@ -12,12 +13,17 @@ import {
 } from "react-router";
 import { ZodError } from "zod";
 
-import { ClinicalHistory, type ClinicalHistoryItem } from "~/components/clinical-history";
+import { type ClinicalHistoryItem } from "~/components/clinical-history";
 import { AttachmentsCard } from "~/components/attachments/AttachmentsCard";
-import { ResizableSplit } from "~/components/soap/ResizableSplit";
-import { SegmentedControl } from "~/components/soap-plugins/SegmentedControl";
+import { Icon } from "~/components/ui/icons";
+import { FormFrame, FormTab, NoteSection } from "~/components/workspace/form-frame";
+import { HistoryPanel } from "~/components/workspace/history-panel";
+import { PatientBar } from "~/components/workspace/patient-bar";
+import { PluginBoundary } from "~/components/workspace/plugin-boundary";
+import { PluginsPanel, type PluginsTab } from "~/components/workspace/plugins-panel";
 import { useToast } from "~/components/toast";
 import { requireUserSession } from "~/lib/auth.server";
+import { formatEncounterDay } from "~/lib/encounter-date";
 import {
   clearEncryptedDraft,
   loadEncryptedDraft,
@@ -286,10 +292,10 @@ function DocsDocumentLauncher(props: {
       <button
         aria-expanded={open}
         className={[
-          "inline-flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold text-white shadow-sm transition",
+          "inline-flex h-10 w-full items-center justify-center gap-2 rounded border px-4 text-sm font-medium transition",
           enabled
-            ? "border-blue-500/30 bg-gradient-to-r from-blue-700 to-sky-600 hover:opacity-95"
-            : "cursor-not-allowed bg-slate-400 opacity-70 dark:bg-slate-700",
+            ? "border-term-line hover:border-term-accent"
+            : "cursor-not-allowed border-term-line text-term-faint opacity-70",
         ].join(" ")}
         disabled={!enabled}
         onClick={toggleOpen}
@@ -336,13 +342,13 @@ function DocsDocumentLauncher(props: {
       {open ? (
         <div
           className={[
-            "absolute right-0 z-30 w-full overflow-hidden rounded-2xl border border-blue-500/20 bg-blue-950/80 p-1.5 text-white shadow-xl backdrop-blur-md dark:bg-blue-950/70",
+            "absolute right-0 z-30 w-full overflow-hidden rounded border border-term-line bg-term-panel p-1 shadow-2xl shadow-black/40",
             dropUp ? "bottom-full mb-2" : "top-full mt-2",
           ].join(" ")}
         >
           {options.map((option) => (
             <button
-              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-between gap-3 rounded px-3 py-2 text-left text-sm transition hover:bg-term-raised disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!enabled || option.disabled}
               key={option.value}
               onClick={() => selectOption(option)}
@@ -367,7 +373,7 @@ function DocsDocumentLauncher(props: {
                   </>
                 )}
               </span>
-              <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-xs">
+              <span className="rounded bg-term-raised px-2 py-0.5 font-mono text-xs">
                 {option.numberShortcut}
               </span>
             </button>
@@ -384,11 +390,14 @@ function SoapNoteForm(props: {
   docsIntegration: DocsIntegrationState;
   initialDocsSuggestions: DocsSuggestion[];
   linkedAppointment: LinkedAppointment | null;
+  onAttach: () => void;
   patientBirthDate?: Date | string | null;
   patientId: number;
   resetDraft: boolean;
+  tabs: ReactNode;
   timeZone: string;
 }) {
+  const { t } = useTranslation();
   const storageKey = props.linkedAppointment
     ? `patient:${props.patientId}:appointment:${props.linkedAppointment.id}:draft:soap`
     : `patient:${props.patientId}:draft:soap`;
@@ -572,150 +581,133 @@ function SoapNoteForm(props: {
   }
 
   return (
-    <section className="panel p-6">
-      <div>
-        <h3 className="text-2xl font-semibold">New SOAP note</h3>
-        <p className="mt-2 text-sm text-[color:var(--muted)]">
-          Structured clinical registration with subjective, objective, assessment, and plan.
-        </p>
-      </div>
-      <div>
-        {props.linkedAppointment ? (
-          <p className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-sm">
-            Appointment at {formatDateTime(props.linkedAppointment.start, {
-              timeZone: props.timeZone,
-            })} linked to {props.linkedAppointment.appointmentType}. Saving this SOAP note
-            will mark the appointment as fulfilled.
-          </p>
-        ) : null}
-      </div>
-      <Form className="mt-8 space-y-5" method="post">
-        <input name="noteType" type="hidden" value="soap" />
-        <input name="attachmentDraftKey" type="hidden" value={props.attachmentDraftKey} />
-        {props.linkedAppointment ? (
-          <input
-            name="appointmentId"
-            type="hidden"
-            value={props.linkedAppointment.id}
-          />
-        ) : null}
-        <label className="block">
-          <span className="field-label">Encounter date and time</span>
-          <input
-            name="encounteredAt"
-            required
-            type="datetime-local"
-            value={formState.encounteredAt}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, encounteredAt: value }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Subjective</span>
-          <textarea
-            name="subjective"
-            required
-            value={formState.subjective}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, subjective: value }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Objective</span>
-          <textarea
-            name="objective"
-            required
-            value={formState.objective}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, objective: value }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Assessment</span>
-          <textarea
-            name="assessment"
-            required
-            value={formState.assessment}
-            onChange={(event) => {
-              const assessment = event.currentTarget.value;
-              setFormState((current) => ({
-                ...current,
-                assessment,
-              }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Plan</span>
-          <textarea
-            name="plan"
-            required
-            value={formState.plan}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, plan: value }));
-            }}
-          />
-        </label>
-        {docsSuggestion ? (
-          <div className="space-y-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold">Sugestão do Docs para conduta</p>
-                <p className="text-xs text-[color:var(--muted)]">
-                  Revise antes de inserir no campo Plan.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className="button-tonal-emerald"
-                  onClick={insertDocsSuggestion}
-                  type="button"
-                >
-                  Inserir na conduta
-                </button>
-                <button
-                  className="button-secondary"
-                  onClick={() => {
-                    consumeSuggestion(docsSuggestion);
-                    setDocsSuggestion(null);
-                  }}
-                  type="button"
-                >
-                  Descartar
-                </button>
-              </div>
-            </div>
-            <textarea readOnly value={docsSuggestion.text} />
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
+    <FormFrame
+      actions={
+        <>
+          <button
+            className="flex h-10 items-center gap-2 rounded border border-term-line px-4 hover:border-term-accent"
+            onClick={props.onAttach}
+            type="button"
+          >
+            <Icon className="size-5" name="clip" />
+            {t("soapForm.attach")}
+          </button>
           <DocsDocumentLauncher
             docsIntegration={props.docsIntegration}
             patientBirthDate={props.patientBirthDate}
             patientId={props.patientId}
           />
-          <button className="button-primary" type="submit">
-            Save SOAP note
+          <button
+            className="ml-auto flex h-10 items-center gap-2 rounded bg-term-accent px-6 font-medium text-term-accent-ink hover:brightness-110"
+            type="submit"
+          >
+            {t("soapForm.save")}
+            <Icon className="size-4" name="enter" />
           </button>
+        </>
+      }
+      draftActive={hasUnsavedChanges}
+      tabs={props.tabs}
+    >
+      <input name="noteType" type="hidden" value="soap" />
+      <input name="attachmentDraftKey" type="hidden" value={props.attachmentDraftKey} />
+      {props.linkedAppointment ? (
+        <input name="appointmentId" type="hidden" value={props.linkedAppointment.id} />
+      ) : null}
+      {props.linkedAppointment ? (
+        <p className="rounded border border-term-accent/40 px-4 py-2 text-sm">
+          Consulta de {formatDateTime(props.linkedAppointment.start, { timeZone: props.timeZone })} vinculada
+          ({props.linkedAppointment.appointmentType}). Salvar este atendimento marca a consulta como realizada.
+        </p>
+      ) : null}
+      <label className="block max-w-xs">
+        <span className="field-label">Data e hora do atendimento</span>
+        <input
+          name="encounteredAt"
+          required
+          type="datetime-local"
+          value={formState.encounteredAt}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setFormState((current) => ({ ...current, encounteredAt: value }));
+          }}
+        />
+      </label>
+      <NoteSection
+        name="subjective"
+        num="01 / S"
+        onChange={(value) => setFormState((current) => ({ ...current, subjective: value }))}
+        placeholder="Queixa, história, contexto…"
+        required
+        title={t("history.sectionS")}
+        value={formState.subjective}
+      />
+      <NoteSection
+        name="objective"
+        num="02 / O"
+        onChange={(value) => setFormState((current) => ({ ...current, objective: value }))}
+        placeholder="Exame físico, sinais vitais, exames…"
+        required
+        title={t("history.sectionO")}
+        value={formState.objective}
+      />
+      <NoteSection
+        name="assessment"
+        num="03 / A"
+        onChange={(value) => setFormState((current) => ({ ...current, assessment: value }))}
+        placeholder="Hipóteses, problemas, evolução…"
+        required
+        title={t("history.sectionA")}
+        value={formState.assessment}
+      />
+      <NoteSection
+        name="plan"
+        num="04 / P"
+        onChange={(value) => setFormState((current) => ({ ...current, plan: value }))}
+        placeholder="Conduta, prescrição, retorno…"
+        required
+        title={t("history.sectionP")}
+        value={formState.plan}
+      />
+      {docsSuggestion ? (
+        <div className="space-y-2 rounded border border-term-accent/40 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div>
+              <p className="text-sm font-semibold">Sugestão do Docs para conduta</p>
+              <p className="text-xs text-term-muted">Revise antes de inserir no campo Plano.</p>
+            </div>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <button className="button-tonal-emerald" onClick={insertDocsSuggestion} type="button">
+                Inserir na conduta
+              </button>
+              <button
+                className="button-secondary"
+                onClick={() => {
+                  consumeSuggestion(docsSuggestion);
+                  setDocsSuggestion(null);
+                }}
+                type="button"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+          <textarea readOnly value={docsSuggestion.text} />
         </div>
-      </Form>
-    </section>
+      ) : null}
+    </FormFrame>
   );
 }
 
 function NarrativeNoteForm(props: {
   attachmentDraftKey: string;
   defaultEncounteredAt: string;
+  onAttach: () => void;
   patientId: number;
   resetDraft: boolean;
+  tabs: ReactNode;
 }) {
+  const { t } = useTranslation();
   const storageKey = `patient:${props.patientId}:draft:narrative`;
   const emptyState: NarrativeDraftState = {
     body: "",
@@ -783,60 +775,66 @@ function NarrativeNoteForm(props: {
   useBeforeUnloadWarning(hasUnsavedChanges);
 
   return (
-    <section className="panel p-6">
-      <div>
-        <h3 className="text-2xl font-semibold">New narrative note</h3>
-        <p className="mt-2 text-sm text-[color:var(--muted)]">
-          Free-text consultation note exported as FHIR `Composition` narrative.
-        </p>
-      </div>
-      <Form className="mt-8 space-y-5" method="post">
-        <input name="noteType" type="hidden" value="narrative" />
-        <input name="attachmentDraftKey" type="hidden" value={props.attachmentDraftKey} />
-        <label className="block">
-          <span className="field-label">Encounter date and time</span>
-          <input
-            name="encounteredAt"
-            required
-            type="datetime-local"
-            value={formState.encounteredAt}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, encounteredAt: value }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Title</span>
-          <input
-            name="title"
-            placeholder="Optional note title"
-            value={formState.title}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, title: value }));
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className="field-label">Narrative</span>
-          <textarea
-            name="body"
-            required
-            value={formState.body}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setFormState((current) => ({ ...current, body: value }));
-            }}
-          />
-        </label>
-        <div className="flex justify-end">
-          <button className="button-primary" type="submit">
-            Save narrative note
+    <FormFrame
+      actions={
+        <>
+          <button
+            className="flex h-10 items-center gap-2 rounded border border-term-line px-4 hover:border-term-accent"
+            onClick={props.onAttach}
+            type="button"
+          >
+            <Icon className="size-5" name="clip" />
+            {t("soapForm.attach")}
           </button>
-        </div>
-      </Form>
-    </section>
+          <button
+            className="ml-auto flex h-10 items-center gap-2 rounded bg-term-accent px-6 font-medium text-term-accent-ink hover:brightness-110"
+            type="submit"
+          >
+            {t("soapForm.saveNarrative")}
+            <Icon className="size-4" name="enter" />
+          </button>
+        </>
+      }
+      draftActive={hasUnsavedChanges}
+      tabs={props.tabs}
+    >
+      <input name="noteType" type="hidden" value="narrative" />
+      <input name="attachmentDraftKey" type="hidden" value={props.attachmentDraftKey} />
+      <label className="block max-w-xs">
+        <span className="field-label">Data e hora do atendimento</span>
+        <input
+          name="encounteredAt"
+          required
+          type="datetime-local"
+          value={formState.encounteredAt}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setFormState((current) => ({ ...current, encounteredAt: value }));
+          }}
+        />
+      </label>
+      <label className="block">
+        <span className="field-label">Título</span>
+        <input
+          name="title"
+          placeholder="Título opcional da nota"
+          value={formState.title}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setFormState((current) => ({ ...current, title: value }));
+          }}
+        />
+      </label>
+      <NoteSection
+        name="body"
+        num="01 / N"
+        onChange={(value) => setFormState((current) => ({ ...current, body: value }))}
+        placeholder="Texto livre do atendimento…"
+        required
+        title={t("soapForm.narrativeSection")}
+        value={formState.body}
+      />
+    </FormFrame>
   );
 }
 
@@ -1072,6 +1070,9 @@ export async function action({
   }
 }
 
+/** Rota de tela cheia: o shell não a envolve no contêiner das páginas comuns. */
+export const handle = { workspace: true };
+
 export default function SoapRoute() {
   const {
     blurPatientPersonalData,
@@ -1097,34 +1098,9 @@ export default function SoapRoute() {
     savedType === "narrative" ? "narrative" : "soap",
   );
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isXlViewport, setIsXlViewport] = useState(false);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("soap:split:open");
-      if (stored !== null) setSidebarOpen(stored === "true");
-    } catch {
-      // ignore
-    }
-    const mq = window.matchMedia("(min-width: 1280px)");
-    setIsXlViewport(mq.matches);
-    const listener = (e: MediaQueryListEvent) => setIsXlViewport(e.matches);
-    mq.addEventListener("change", listener);
-    return () => mq.removeEventListener("change", listener);
-  }, []);
-
-  const toggleSidebar = () => {
-    setSidebarOpen((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("soap:split:open", String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  const [pluginsTab, setPluginsTab] = useState<PluginsTab>("history");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const { t } = useTranslation();
 
   const draftStorageKey = linkedAppointment
     ? `patient:${patient.id}:appointment:${linkedAppointment.id}:draft:soap`
@@ -1167,170 +1143,122 @@ export default function SoapRoute() {
     }
   }, [contextError, showToast]);
 
-  const contextPanel = (
-    <div className="space-y-4">
-      <ClinicalHistory notes={previousNotes} timeZone={timeZone} />
-      <AttachmentsCard
-        appointmentId={linkedAppointment?.id ?? null}
-        draftStorageKey={activeDraftStorageKey}
-        noteType={noteType}
-        patientId={patient.id}
-      />
-      {soapPlugins.map((plugin) => (
-        <plugin.Card
-          draftStorageKey={draftStorageKey}
-          key={plugin.id}
-          patient={patient}
-          patientId={patient.id}
-          soapNoteCount={soapNoteCount}
-          timeZone={timeZone}
-        />
-      ))}
+  function showAttachments() {
+    setPluginsTab("plugins");
+    setPanelOpen(true);
+    window.setTimeout(() => {
+      document.getElementById("plugin-attachments")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  }
+
+  const noteTabs = (
+    <div role="tablist">
+      <FormTab active={noteType === "soap"} onClick={() => setNoteType("soap")}>
+        {t("soapForm.soap")}
+      </FormTab>
+      <FormTab active={noteType === "narrative"} onClick={() => setNoteType("narrative")}>
+        {t("soapForm.narrative")}
+      </FormTab>
     </div>
   );
 
+  const pluginsContent = (
+    <>
+      <div id="plugin-attachments">
+        <PluginBoundary label="Anexos">
+          <AttachmentsCard
+            appointmentId={linkedAppointment?.id ?? null}
+            draftStorageKey={activeDraftStorageKey}
+            noteType={noteType}
+            patientId={patient.id}
+          />
+        </PluginBoundary>
+      </div>
+      {soapPlugins.map((plugin) => (
+        <PluginBoundary key={plugin.id} label={plugin.label}>
+          <plugin.Card
+            draftStorageKey={draftStorageKey}
+            patient={patient}
+            patientId={patient.id}
+            soapNoteCount={soapNoteCount}
+            timeZone={timeZone}
+          />
+        </PluginBoundary>
+      ))}
+    </>
+  );
+
   const editorPanel = patient.active ? (
-    <div className="space-y-4">
-      {noteType === "soap" ? (
-        <SoapNoteForm
-          attachmentDraftKey={draftStorageKey}
-          defaultEncounteredAt={defaultEncounteredAt}
-          docsIntegration={docsIntegration}
-          initialDocsSuggestions={docsWebhookSuggestions}
-          linkedAppointment={linkedAppointment}
-          patientBirthDate={patient.birthDate}
-          patientId={patient.id}
-          resetDraft={savedType === "soap"}
-          timeZone={timeZone}
-        />
-      ) : (
-        <NarrativeNoteForm
-          attachmentDraftKey={narrativeDraftStorageKey}
-          defaultEncounteredAt={defaultEncounteredAt}
-          patientId={patient.id}
-          resetDraft={savedType === "narrative"}
-        />
-      )}
-    </div>
-  ) : null;
-
-  return (
-    <div className="relative left-1/2 w-screen max-w-[1536px] -translate-x-1/2 space-y-6 px-4 sm:px-6 lg:px-8">
-      <section className="panel p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--muted)]">
-              Clinical registration
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <h2
-                className={["text-3xl font-semibold", sensitiveClassName]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                {patient.name}
-              </h2>
-              {patientAge ? (
-                <span className="text-sm font-medium text-[color:var(--muted)]">{patientAge}</span>
-              ) : null}
-              {patient.isDraft ? (
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
-                  Draft
-                </span>
-              ) : null}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-3 text-sm text-[color:var(--muted)]">
-              <span className={sensitiveClassName}>
-                {patient.birthDate ? formatDate(patient.birthDate) : "Birth date pending"}
-              </span>
-              <span className="uppercase">{patient.gender}</span>
-              {patient.identifier[0] ? (
-                <span className={sensitiveClassName}>
-                  {patient.identifier[0].system}: {patient.identifier[0].value}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link className="button-secondary" to={`/patients/${patient.id}/edit`}>
-              Edit patient
-            </Link>
-            <Link className="button-secondary" to="/patients">
-              Back to list
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {patient.isDraft ? (
-        <p className="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm">
-          This patient is still marked as draft. Complete the registration when the missing data
-          becomes available.
-        </p>
-      ) : null}
-
-      {!patient.active && patient.mergedInto ? (
-        <p className="rounded-2xl border border-slate-500/20 bg-slate-500/10 px-4 py-3 text-sm">
-          This patient was merged into{" "}
+    noteType === "soap" ? (
+      <SoapNoteForm
+        attachmentDraftKey={draftStorageKey}
+        defaultEncounteredAt={defaultEncounteredAt}
+        docsIntegration={docsIntegration}
+        initialDocsSuggestions={docsWebhookSuggestions}
+        linkedAppointment={linkedAppointment}
+        onAttach={showAttachments}
+        patientBirthDate={patient.birthDate}
+        patientId={patient.id}
+        resetDraft={savedType === "soap"}
+        tabs={noteTabs}
+        timeZone={timeZone}
+      />
+    ) : (
+      <NarrativeNoteForm
+        attachmentDraftKey={narrativeDraftStorageKey}
+        defaultEncounteredAt={defaultEncounteredAt}
+        onAttach={showAttachments}
+        patientId={patient.id}
+        resetDraft={savedType === "narrative"}
+        tabs={noteTabs}
+      />
+    )
+  ) : (
+    <section className="space-y-4 border-r border-term-line px-8 py-6 max-lg:border-r-0 max-md:px-4">
+      {patient.mergedInto ? (
+        <p className="rounded border border-term-line px-4 py-2 text-sm">
+          Este cadastro foi unido a{" "}
           <Link className="font-semibold underline" to={`/patients/${patient.mergedInto.id}/edit`}>
             {patient.mergedInto.name}
           </Link>
-          . Historical notes remain visible here, but new entries must be recorded on the
-          surviving patient.
+          . Os registros antigos continuam visíveis aqui, mas novos registros devem ser feitos no cadastro
+          que permaneceu.
         </p>
-      ) : null}
+      ) : (
+        <p className="rounded border border-term-line px-4 py-2 text-sm">Este cadastro está inativo.</p>
+      )}
+    </section>
+  );
 
-      {patient.active ? (
-        <div className="flex items-center justify-between gap-3">
-          <SegmentedControl
-            onChange={setNoteType}
-            options={[
-              { label: "SOAP note", value: "soap" },
-              { label: "Narrative note", value: "narrative" },
-            ]}
-            tone="violet"
-            value={noteType}
-          />
-          {isXlViewport ? (
-            <button
-              aria-label={sidebarOpen ? "Collapse context panel" : "Expand context panel"}
-              aria-pressed={sidebarOpen}
-              className="rounded-full border border-[color:var(--panel-border)] bg-white/50 p-2 text-[color:var(--muted)] transition hover:bg-white/80 hover:text-[color:var(--foreground)] dark:bg-slate-950/40 dark:hover:bg-slate-900/60"
-              onClick={toggleSidebar}
-              title={sidebarOpen ? "Collapse context panel" : "Expand context panel"}
-              type="button"
-            >
-              <svg
-                aria-hidden="true"
-                fill="none"
-                height="20"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="20"
-              >
-                <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H6a2 2 0 0 1 -2 -2z" />
-                <path d="M15 4v16" />
-                <path
-                  className="origin-[10px_12px] transition-transform duration-200"
-                  d="m9 10 2 2 -2 2"
-                  style={{ transform: sidebarOpen ? "rotate(0deg)" : "rotate(180deg)" }}
-                />
-              </svg>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <ResizableSplit
-        left={editorPanel ?? <div />}
-        onOpenChange={setSidebarOpen}
-        open={sidebarOpen}
-        right={contextPanel}
-        storageKey="soap:split"
+  return (
+    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)]">
+      <PatientBar
+        age={patientAge}
+        encounterDay={formatEncounterDay(defaultEncounteredAt)}
+        gender={patient.gender}
+        isDraftRegistration={patient.isDraft}
+        patientId={patient.id}
+        patientName={patient.name}
+        sensitiveClassName={sensitiveClassName}
       />
+      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_456px] max-lg:grid-cols-1">
+        {editorPanel}
+        <PluginsPanel
+          history={<HistoryPanel notes={previousNotes} timeZone={timeZone} />}
+          onClose={() => setPanelOpen(false)}
+          onTabChange={setPluginsTab}
+          open={panelOpen}
+          plugins={pluginsContent}
+          tab={pluginsTab}
+        />
+      </div>
+      <button
+        className="fixed bottom-16 right-4 z-20 flex h-12 items-center gap-2 rounded border border-term-line bg-term-panel px-4 shadow-2xl shadow-black/40 lg:hidden"
+        onClick={() => setPanelOpen(true)}
+        type="button"
+      >
+        {t("soapForm.openPanel")}
+      </button>
     </div>
   );
 }
@@ -1347,7 +1275,7 @@ export function ErrorBoundary() {
   }, [message, showToast]);
 
   return (
-    <div className="relative left-1/2 w-screen max-w-[1536px] -translate-x-1/2 space-y-6 px-4 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1536px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <section className="panel space-y-4 p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--muted)]">
           Clinical registration
@@ -1357,7 +1285,7 @@ export function ErrorBoundary() {
           Os campos de atendimento são salvos continuamente em rascunho local
           criptografado. Recarregue a página do paciente para restaurar o texto digitado.
         </p>
-        <p className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm">
+        <p className="rounded border border-term-danger/40 px-4 py-2 text-sm text-term-danger">
           {message}
         </p>
         <div className="flex flex-wrap gap-2">
