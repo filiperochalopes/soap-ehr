@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { useWindows } from "~/components/windows/window-provider";
 import { hasStoredDraft } from "~/lib/encrypted-draft-storage";
 import { decideOpenPatient, patientRecordPath } from "~/lib/windows/draft-lock";
-import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { AGENDA_WINDOW_ID, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 
 /** Id do formulário de atendimento (SOAP ou narrativa) que "Salvar e abrir" envia. */
 export const ENCOUNTER_FORM_ID = "encounter-form";
@@ -39,7 +39,9 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
 
   const go = useCallback(
     (path: string) => {
+      // A busca e a agenda cumpriram o papel (escolher o paciente): fecham ao abrir o prontuário.
       close(SEARCH_WINDOW_ID);
+      close(AGENDA_WINDOW_ID);
       navigate(path);
     },
     [close, navigate],
@@ -75,6 +77,7 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
         pending.current = null;
         if (path) {
           close(SEARCH_WINDOW_ID);
+          close(AGENDA_WINDOW_ID);
         }
         return path;
       },

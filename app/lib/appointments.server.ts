@@ -29,17 +29,25 @@ export async function saveAppointment(
   input: AppointmentInput,
   actorUserId: number,
   appointmentId?: number,
+  options: { resetConfirmationOnReschedule?: boolean } = {},
 ) {
   return prisma.$transaction(async (tx) => {
+    let rescheduled = false;
+
     if (appointmentId) {
       const existingAppointment = await tx.appointment.findUnique({
         where: { id: appointmentId },
-        select: { id: true },
+        select: { id: true, start: true },
       });
 
       if (!existingAppointment) {
         throw new Error("Appointment not found.");
       }
+
+      // The patient's answer to the reminder was about the old time: moving the appointment voids it.
+      rescheduled =
+        Boolean(options.resetConfirmationOnReschedule) &&
+        existingAppointment.start.getTime() !== input.start.getTime();
     }
 
     await assertSchedulablePatient(input.patientId, tx);
@@ -53,6 +61,7 @@ export async function saveAppointment(
             patientId: input.patientId,
             start: input.start,
             status: input.status,
+            ...(rescheduled ? { confirmationAt: null, confirmationStatus: "pending" } : {}),
           },
           include: {
             patient: true,

@@ -52,6 +52,7 @@ export default [
       "patients/:patientId/soap-plugins/calc-mcp-tools",
       "routes/app.patients.$patientId.soap-plugins.calc-mcp-tools.ts",
     ),
+    route("agenda/events", "routes/app.agenda.events.ts"),
     route("agenda", "routes/app.agenda.tsx"),
     route("settings/export", "routes/app.settings.export.ts"),
     route("settings", "routes/app.settings.tsx"),

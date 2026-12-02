@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Form, Link, NavLink, Outlet, useFetcher, useLoaderData, useMatches } from "react-router";
+import { Form, Link, Outlet, useFetcher, useLoaderData, useMatches } from "react-router";
 
 import { Icon } from "~/components/ui/icons";
 import { Logo } from "~/components/ui/logo";
@@ -8,7 +8,7 @@ import { ToastProvider } from "~/components/toast";
 import { WindowHost } from "~/components/windows/window-host";
 import { DraftGuardProvider } from "~/components/windows/draft-guard";
 import { WindowProvider, useWindows } from "~/components/windows/window-provider";
-import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { AGENDA_WINDOW_ID, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { APP_VERSION } from "~/lib/app-version";
 import { cn } from "~/lib/utils";
 
@@ -18,14 +18,13 @@ type LoaderData = {
     shouldBlur: boolean;
     visible: boolean;
   };
+  today: string;
   user: {
     crm: string;
     crmUf: string;
     fullName: string;
   };
 };
-
-const links = [{ icon: "calendar", labelKey: "appShell.navAgenda", to: "/agenda" }] as const;
 
 /** ⌘K (ou Ctrl+K) abre a busca de pacientes de qualquer tela. */
 function useSearchShortcut() {
@@ -168,7 +167,7 @@ export function AppShell() {
 function ShellBody() {
   const { t } = useTranslation();
   const { open } = useWindows();
-  const { patientPersonalDataPrivacy, user } = useLoaderData() as LoaderData;
+  const { patientPersonalDataPrivacy, today, user } = useLoaderData() as LoaderData;
   const privacyFetcher = useFetcher();
   const online = useOnline();
   useSearchShortcut();
@@ -200,21 +199,14 @@ function ShellBody() {
               <Icon className="size-5" name="user" />
               <span className="max-md:hidden">{t("appShell.navPatients")}</span>
             </button>
-            {links.map((link) => (
-              <NavLink
-                key={link.to}
-                className={({ isActive }) =>
-                  cn(
-                    "flex h-10 items-center gap-2 rounded px-4 hover:bg-term-raised max-md:px-2",
-                    isActive && "bg-term-raised",
-                  )
-                }
-                to={link.to}
-              >
-                <Icon className="size-5" name={link.icon} />
-                <span className="max-md:hidden">{t(link.labelKey)}</span>
-              </NavLink>
-            ))}
+            <button
+              className="flex h-10 items-center gap-2 rounded px-4 hover:bg-term-raised max-md:px-2"
+              onClick={() => open(AGENDA_WINDOW_ID)}
+              type="button"
+            >
+              <Icon className="size-5" name="calendar" />
+              <span className="max-md:hidden">{t("appShell.navAgenda")}</span>
+            </button>
           </nav>
           <div className="ml-auto flex items-center gap-4">
             {patientPersonalDataPrivacy.enabled ? (
@@ -254,7 +246,7 @@ function ShellBody() {
           </span>
         </footer>
       </div>
-      <WindowHost blurPatientPersonalData={patientPersonalDataPrivacy.shouldBlur} />
+      <WindowHost blurPatientPersonalData={patientPersonalDataPrivacy.shouldBlur} today={today} />
     </>
   );
 }

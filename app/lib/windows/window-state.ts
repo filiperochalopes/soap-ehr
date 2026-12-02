@@ -16,6 +16,9 @@ export type Size = { height: number; width: number };
 /** Região da tela onde as janelas podem ficar (entre o cabeçalho e o rodapé). */
 export type Area = { height: number; left: number; top: number; width: number };
 
+/** Id da janela "Agenda". */
+export const AGENDA_WINDOW_ID = "agenda";
+
 /** Id da janela "Buscar paciente" (a única aberta por atalho de teclado). */
 export const SEARCH_WINDOW_ID = "search";
 
