@@ -6,11 +6,16 @@ import { PatientDetailsContent } from "~/components/windows/patient-details-wind
 import { SearchWindowContent } from "~/components/windows/search-window";
 import { WindowFrame } from "~/components/windows/window-frame";
 import { useWindows } from "~/components/windows/window-provider";
-import { AGENDA_WINDOW_ID, PREVIEW_WINDOW_ID, parsePatientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import {
+  AGENDA_WINDOW_ID,
+  NEW_PATIENT_WINDOW_ID,
+  PREVIEW_WINDOW_ID,
+  parsePatientWindowId,
+  SEARCH_WINDOW_ID,
+} from "~/lib/windows/window-state";
 
 /**
- * Desenha as janelas abertas. Cada tipo de janela é reconhecido pelo id; as demais (detalhes,
- * agenda, pré-visualização) entram aqui conforme forem construídas.
+ * Desenha as janelas abertas. Cada tipo de janela é reconhecido pelo id.
  */
 export function WindowHost(props: { blurPatientPersonalData: boolean; today: string }) {
   const { t } = useTranslation();
@@ -43,11 +48,19 @@ export function WindowHost(props: { blurPatientPersonalData: boolean; today: str
           );
         }
 
+        if (entry.id === NEW_PATIENT_WINDOW_ID) {
+          return (
+            <WindowFrame entry={entry} key={entry.id} title={t("patientNew.title")} width={640}>
+              <PatientDetailsContent blur={props.blurPatientPersonalData} patientId={null} windowId={entry.id} />
+            </WindowFrame>
+          );
+        }
+
         const patientId = parsePatientWindowId(entry.id);
         if (patientId) {
           return (
             <WindowFrame entry={entry} key={entry.id} title={t("patientDetails.title")} width={640}>
-              <PatientDetailsContent patientId={patientId} windowId={entry.id} />
+              <PatientDetailsContent blur={props.blurPatientPersonalData} patientId={patientId} windowId={entry.id} />
             </WindowFrame>
           );
         }

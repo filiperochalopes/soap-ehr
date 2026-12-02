@@ -1263,7 +1263,7 @@ export default function SoapRoute() {
       {patient.mergedInto ? (
         <p className="rounded border border-term-line px-4 py-2 text-sm">
           Este cadastro foi unido a{" "}
-          <Link className="font-semibold underline" to={`/patients/${patient.mergedInto.id}/edit`}>
+          <Link className="font-semibold underline" to={`/patients/${patient.mergedInto.id}/soap`}>
             {patient.mergedInto.name}
           </Link>
           . Os registros antigos continuam visíveis aqui, mas novos registros devem ser feitos no cadastro
@@ -1343,8 +1343,8 @@ export function ErrorBoundary() {
           >
             Recarregar tela
           </button>
-          <Link className="button-secondary" to="/patients">
-            Voltar para pacientes
+          <Link className="button-secondary" to="/">
+            Voltar ao início
           </Link>
         </div>
       </section>

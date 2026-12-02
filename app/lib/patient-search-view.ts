@@ -33,6 +33,12 @@ export function avatarInitials(name: string): string {
   return letters.length > 1 ? letters[0] + letters[letters.length - 1] : letters;
 }
 
+/** "1984-03-09" -> "09/03/1984", sem passar por Date (o fuso do navegador não pode mudar o dia). */
+export function formatBirthDate(value: string | null): string | null {
+  const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
+}
+
 /** "09/03/1984" ou "1984-03-09" (e só isso) vira "1984-03-09"; uma data que não existe (31/02) ou anterior a 1900 não conta. */
 export function parseBirthDateQuery(query: string): string | null {
   const text = query.trim();

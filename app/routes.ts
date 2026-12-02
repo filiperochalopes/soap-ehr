@@ -1,7 +1,6 @@
 import { type RouteConfig, index, layout, route } from "@react-router/dev/routes";
 
 export default [
-  index("routes/_index.tsx"),
   route("login", "routes/login.tsx"),
   route("logout", "routes/logout.tsx"),
   route("openapi.json", "routes/openapi.json.ts"),
@@ -29,10 +28,10 @@ export default [
   route("fhir/Condition/:id", "routes/fhir.Condition.$id.ts"),
   route("fhir/ClinicalImpression/:id", "routes/fhir.ClinicalImpression.$id.ts"),
   layout("routes/app.tsx", [
-    route("patients", "routes/app.patients.tsx"),
-    route("patients/new", "routes/app.patients.new.tsx"),
+    index("routes/app.home.tsx"),
+    route("patients/new", "routes/app.patients.new.ts"),
     route("patients/search", "routes/app.patients.search.ts"),
-    route("patients/:patientId/edit", "routes/app.patients.$patientId.edit.tsx"),
+    route("patients/:patientId/merge", "routes/app.patients.$patientId.merge.ts"),
     route("patients/:patientId/details", "routes/app.patients.$patientId.details.ts"),
     route("patients/:patientId/soap", "routes/app.patients.$patientId.soap.tsx"),
     route("patients/:patientId/docs", "routes/app.patients.$patientId.docs.ts"),
@@ -53,7 +52,6 @@ export default [
       "routes/app.patients.$patientId.soap-plugins.calc-mcp-tools.ts",
     ),
     route("agenda/events", "routes/app.agenda.events.ts"),
-    route("agenda", "routes/app.agenda.tsx"),
     route("settings/export", "routes/app.settings.export.ts"),
     route("settings", "routes/app.settings.tsx"),
   ]),

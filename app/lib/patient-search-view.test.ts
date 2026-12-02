@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { avatarInitials, maskIdentifier, parseBirthDateQuery, toSearchRow } from "./patient-search-view";
+import { avatarInitials, formatBirthDate, maskIdentifier, parseBirthDateQuery, toSearchRow } from "./patient-search-view";
 
 test("an 11-digit identifier (CPF) shows only the six middle digits", () => {
   assert.equal(maskIdentifier("12345678901"), "***.456.789-**");
@@ -100,5 +100,13 @@ test("anything else is a name or identifier search, including dates that do not 
   assert.equal(parseBirthDateQuery("01/01/1900"), "1900-01-01");
   for (const other of ["", "Marina", "marina 09/03/1984", "09/03", "09-03-1984", "31/02/1984", "29/02/2023", "00/01/1984", "13/13/1984", "12345678901", "1984-3-9", "09/03/84"]) {
     assert.equal(parseBirthDateQuery(other), null, other);
+  }
+});
+
+test("a birth date reads day first, straight from the text, and anything else is nothing", () => {
+  assert.equal(formatBirthDate("1984-03-09"), "09/03/1984");
+  assert.equal(formatBirthDate("2000-12-31"), "31/12/2000");
+  for (const other of [null, "", "09/03/1984", "1984-3-9", "1984-03-09T00:00:00Z"]) {
+    assert.equal(formatBirthDate(other), null, String(other));
   }
 });

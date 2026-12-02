@@ -8,7 +8,7 @@ import { ToastProvider } from "~/components/toast";
 import { WindowHost } from "~/components/windows/window-host";
 import { DraftGuardProvider } from "~/components/windows/draft-guard";
 import { WindowProvider, useWindows } from "~/components/windows/window-provider";
-import { AGENDA_WINDOW_ID, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { AGENDA_WINDOW_ID, NEW_PATIENT_WINDOW_ID, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { APP_VERSION } from "~/lib/app-version";
 import { cn } from "~/lib/utils";
 
@@ -182,7 +182,7 @@ function ShellBody() {
     <>
       <div className="grid h-screen grid-rows-[56px_minmax(0,1fr)_48px] bg-term-bg text-term-ink">
         <header className="flex items-center border-b border-term-line px-8 max-md:px-4">
-          <Link className="flex items-center gap-2 text-lg" to="/patients">
+          <Link className="flex items-center gap-2 text-lg" to="/">
             <Logo className="size-6" />
             <span>
               soap <span className="text-term-muted">/</span> ehr
@@ -206,6 +206,14 @@ function ShellBody() {
             >
               <Icon className="size-5" name="calendar" />
               <span className="max-md:hidden">{t("appShell.navAgenda")}</span>
+            </button>
+            <button
+              className="flex h-10 items-center gap-2 rounded px-4 hover:bg-term-raised max-md:px-2"
+              onClick={() => open(NEW_PATIENT_WINDOW_ID)}
+              type="button"
+            >
+              <Icon className="size-5" name="plus" />
+              <span className="max-md:hidden">{t("patientNew.action")}</span>
             </button>
           </nav>
           <div className="ml-auto flex items-center gap-4">

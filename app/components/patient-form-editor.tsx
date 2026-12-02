@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ContactItem, PairItem, PatientFormValues } from "~/lib/patient-form-values";
-
-export type { PatientFormValues };
+import type { ContactItem, PairItem, PatientEditableValues } from "~/lib/patient-form-values";
 
 function PairRows(props: {
   addLabel: string;
@@ -114,7 +112,7 @@ function ContactRows(props: {
 
 /** Dados pessoais: nome, nascimento, sexo, cadastro pendente, situação (opcional) e identificadores. */
 export function PatientPersonalSection(props: {
-  initialValues: PatientFormValues;
+  initialValues: PatientEditableValues;
   showActiveField?: boolean;
 }) {
   const { t } = useTranslation();
@@ -190,7 +188,7 @@ export function PatientPersonalSection(props: {
 }
 
 /** Contato: telefone/e-mail e as pessoas de contato. */
-export function PatientContactSection(props: { initialValues: PatientFormValues }) {
+export function PatientContactSection(props: { initialValues: PatientEditableValues }) {
   const { t } = useTranslation();
   const [telecom, setTelecom] = useState<PairItem[]>(
     props.initialValues.telecom.length ? props.initialValues.telecom : [{ left: "", right: "" }],
@@ -224,19 +222,6 @@ export function PatientContactSection(props: { initialValues: PatientFormValues 
         </div>
         <ContactRows items={contacts} onChange={setContacts} />
       </section>
-    </div>
-  );
-}
-
-/** O formulário completo das páginas de cadastro (novo e edição). */
-export function PatientFormEditor(props: {
-  initialValues: PatientFormValues;
-  showActiveField?: boolean;
-}) {
-  return (
-    <div className="space-y-8">
-      <PatientPersonalSection initialValues={props.initialValues} showActiveField={props.showActiveField} />
-      <PatientContactSection initialValues={props.initialValues} />
     </div>
   );
 }

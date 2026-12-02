@@ -239,13 +239,6 @@ export function parseDateTimeInput(value: string, timeZone = DEFAULT_UI_TIME_ZON
   return new Date(resolvedTimestamp);
 }
 
-export function formatDate(value: Date | string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
-
 export function formatDateTime(
   value: Date | string,
   options?: { timeZone?: string },

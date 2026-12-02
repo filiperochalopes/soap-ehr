@@ -8,8 +8,9 @@ import { toDateInputValue } from "~/lib/utils";
 export type PairItem = { left: string; right: string };
 export type ContactItem = { name: string; relationship: string };
 
-/** O que o médico edita no cadastro. `active` fica de fora: ativar/inativar é da página de cadastro, não da janela. */
+/** O que o médico edita no cadastro. `active` é a situação (ativo ou inativo) e só aparece no formulário de um paciente já cadastrado. */
 export type PatientEditableValues = {
+  active: boolean;
   birthDate: string;
   contacts: ContactItem[];
   gender: string;
@@ -19,10 +20,21 @@ export type PatientEditableValues = {
   telecom: PairItem[];
 };
 
-export type PatientFormValues = PatientEditableValues & { active: boolean };
+/** O ponto de partida de um cadastro novo: ativo e em branco, com o sexo que o formulário oferece primeiro. */
+export const EMPTY_PATIENT_VALUES: PatientEditableValues = {
+  active: true,
+  birthDate: "",
+  contacts: [],
+  gender: "female",
+  identifiers: [],
+  isDraft: false,
+  name: "",
+  telecom: [],
+};
 
-/** Os valores do formulário de cadastro a partir do registro do paciente (a janela de detalhes e a página de edição). */
+/** Os valores do formulário de cadastro a partir do registro do paciente (janela de detalhes). */
 export function toPatientEditableValues(patient: {
+  active: boolean;
   birthDate: Date | null;
   contacts: Array<{ name: string; relationship: string }>;
   gender: string;
@@ -32,6 +44,7 @@ export function toPatientEditableValues(patient: {
   telecom: Array<{ system: string; value: string }>;
 }): PatientEditableValues {
   return {
+    active: patient.active,
     birthDate: toDateInputValue(patient.birthDate),
     contacts: patient.contacts.map((contact) => ({ name: contact.name, relationship: contact.relationship })),
     gender: patient.gender.toLowerCase(),
@@ -58,6 +71,8 @@ export function formDataToValues(data: FormData): PatientEditableValues {
   const contactRelationships = data.getAll("contactRelationship").map(text);
 
   return {
+    // Só "false" inativa: um formulário sem o campo de situação (paciente novo) é ativo.
+    active: data.get("active") !== "false",
     birthDate: text(data.get("birthDate")),
     contacts: contactNames.map((name, index) => ({ name, relationship: contactRelationships[index] ?? "" })),
     gender: text(data.get("gender")),
@@ -74,6 +89,7 @@ export function normalizeValues(values: PatientEditableValues): PatientEditableV
   const contact = (item: ContactItem) => ({ name: item.name.trim(), relationship: item.relationship.trim() });
 
   return {
+    active: values.active,
     birthDate: values.birthDate.trim(),
     contacts: values.contacts.map(contact).filter((item) => item.name || item.relationship),
     gender: values.gender.trim(),
@@ -110,6 +126,7 @@ export function parseStoredValues(stored: string): PatientEditableValues | null 
 
   if (
     !isRecord(data) ||
+    typeof data.active !== "boolean" ||
     typeof data.name !== "string" ||
     typeof data.birthDate !== "string" ||
     typeof data.gender !== "string" ||
@@ -125,6 +142,7 @@ export function parseStoredValues(stored: string): PatientEditableValues | null 
   const contact = (item: ContactItem) => ({ name: item.name, relationship: item.relationship });
 
   return {
+    active: data.active,
     birthDate: data.birthDate,
     contacts: (data.contacts as ContactItem[]).map(contact),
     gender: data.gender,

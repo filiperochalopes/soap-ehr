@@ -1,21 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 
 import { Icon } from "~/components/ui/icons";
 import { useDraftGuard } from "~/components/windows/draft-guard";
 import { useWindows } from "~/components/windows/window-provider";
-import type { PatientSearchRow } from "~/lib/patient-search-view";
+import { formatBirthDate, type PatientSearchRow } from "~/lib/patient-search-view";
 import { usePatientSearch } from "~/lib/use-patient-search";
 import { moveSelection } from "~/lib/windows/list-selection";
-import { patientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { NEW_PATIENT_WINDOW_ID, patientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { cn } from "~/lib/utils";
-
-/** "1984-03-09" -> "09/03/1984", sem passar por Date (o fuso do navegador não pode mudar o dia). */
-function formatBirthDate(value: string | null) {
-  const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
-}
 
 /**
  * Janela "Buscar paciente" (⌘K): um campo para nome, CPF ou data de nascimento. ↑ ↓ escolhem,
@@ -68,14 +61,17 @@ export function SearchWindowContent(props: { blur: boolean }) {
       </div>
       <div className="flex h-10 items-center justify-between px-4 font-mono text-xs text-term-muted">
         <span role="status">{t(total === 1 ? "search.countOne" : "search.countMany", { count: total })}</span>
-        <Link
+        <button
           className="flex items-center gap-1 text-term-accent hover:underline"
-          onClick={() => close(SEARCH_WINDOW_ID)}
-          to="/patients/new"
+          onClick={() => {
+            close(SEARCH_WINDOW_ID);
+            open(NEW_PATIENT_WINDOW_ID);
+          }}
+          type="button"
         >
           <Icon className="size-4" name="plus" />
-          {t("search.newPatient")}
-        </Link>
+          {t("patientNew.action")}
+        </button>
       </div>
       <ul aria-label={t("search.results")} className="pb-2" role="listbox">
         {patients.map((patient, index) => {

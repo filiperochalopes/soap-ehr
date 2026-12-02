@@ -20,7 +20,7 @@ export function meta() {
 export async function loader({ request }: { request: Request }) {
   const auth = await getAuthContext(request);
   if (auth) {
-    throw redirect("/patients");
+    throw redirect("/");
   }
 
   return null;
@@ -49,7 +49,7 @@ export async function action({ request }: { request: Request }) {
   await recordLoginAudit(auth);
 
   // O token vai ao servidor, que o guarda em cookie httpOnly: o navegador nunca o guarda (AGENTS.md).
-  throw redirect("/patients", {
+  throw redirect("/", {
     headers: {
       "Set-Cookie": buildAuthCookie(parsed.data.token),
     },

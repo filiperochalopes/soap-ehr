@@ -5,12 +5,14 @@ import { useParams, useRevalidator } from "react-router";
 import { PatientContactSection, PatientPersonalSection } from "~/components/patient-form-editor";
 import { useToast } from "~/components/toast";
 import { useDraftGuard } from "~/components/windows/draft-guard";
+import { PatientMergeSection } from "~/components/windows/patient-merge-section";
 import { useCloseGuard, useWindows } from "~/components/windows/window-provider";
 import { FormTab } from "~/components/workspace/form-frame";
 import { clearEncryptedDraft, loadEncryptedDraft, persistEncryptedDraft } from "~/lib/encrypted-draft-storage";
 import { fetchJson } from "~/lib/fetch-json";
 import type { PatientDetails } from "~/lib/patient-details.server";
 import {
+  EMPTY_PATIENT_VALUES,
   formDataToValues,
   hasPatientChanges,
   parseStoredValues,
@@ -22,21 +24,31 @@ import { patientWindowId } from "~/lib/windows/window-state";
 type Load =
   | { status: "error" }
   | { status: "loading" }
-  | { details: PatientDetails; restored: boolean; start: PatientEditableValues; status: "ready" };
+  | {
+      /** `null` no cadastro de um paciente novo, que ainda não existe no servidor. */
+      details: PatientDetails | null;
+      restored: boolean;
+      /** O que está salvo (ou o formulário em branco, no cadastro novo): a base para saber se há alterações. */
+      saved: PatientEditableValues;
+      start: PatientEditableValues;
+      status: "ready";
+    };
 
-type Tab = "contact" | "personal";
+type Tab = "contact" | "merge" | "personal";
 
 /** Onde o rascunho das alterações do cadastro fica guardado; é separado do rascunho clínico do paciente. */
-function draftKey(patientId: number) {
-  return `patient-details:${patientId}`;
+function draftKey(patientId: number | null) {
+  return `patient-details:${patientId ?? "new"}`;
 }
 
 /**
- * Janela "Detalhes do paciente": dados pessoais e contato. Carrega e salva por JSON, sem sair do
- * prontuário. As alterações viram rascunho cifrado enquanto se digita, há aviso ao sair da página e
- * pergunta ao fechar com alterações. Salvar o cadastro nunca toca o rascunho clínico.
+ * Janela de cadastro: "Detalhes do paciente" (`patientId`) ou "Novo paciente" (`null`). Dados
+ * pessoais e contato e, em paciente já cadastrado, situação (ativo/inativo) e mesclagem de
+ * duplicados. Carrega e salva por JSON, sem sair do prontuário. As alterações viram rascunho cifrado
+ * enquanto se digita, há aviso ao sair da página e pergunta ao fechar com alterações. Salvar o
+ * cadastro nunca toca o rascunho clínico.
  */
-export function PatientDetailsContent(props: { patientId: number; windowId: string }) {
+export function PatientDetailsContent(props: { blur: boolean; patientId: number | null; windowId: string }) {
   const { patientId, windowId } = props;
   const { t } = useTranslation();
   const { close, open } = useWindows();
@@ -66,24 +78,25 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
   /** Busca o cadastro e, se há rascunho guardado diferente dele, o devolve junto como ponto de partida. */
   const fetchDetails = useCallback(
     async (restoreDraft: boolean) => {
-      const result = await fetchJson<PatientDetails>(`/patients/${patientId}/details`);
+      const result = patientId === null ? null : await fetchJson<PatientDetails>(`/patients/${patientId}/details`);
       if (!mounted.current) {
         return;
       }
 
-      if (!result.ok || !result.data?.values) {
+      if (result && (!result.ok || !result.data?.values)) {
         setLoad({ status: "error" });
         return;
       }
 
-      const details = result.data;
-      let start = details.values;
+      const details = result?.data ?? null;
+      const saved = details?.values ?? EMPTY_PATIENT_VALUES;
+      let start = saved;
       let restored = false;
 
       if (restoreDraft) {
         const stored = await loadEncryptedDraft<{ values: string }>(draftKey(patientId));
         const draft = stored?.values ? parseStoredValues(stored.values) : null;
-        if (draft && hasPatientChanges(details.values, draft)) {
+        if (draft && hasPatientChanges(saved, draft)) {
           start = draft;
           restored = true;
         }
@@ -91,7 +104,7 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
 
       if (mounted.current) {
         setCurrent(start);
-        setLoad({ details, restored, start, status: "ready" });
+        setLoad({ details, restored, saved, start, status: "ready" });
         setVersion((value) => value + 1);
       }
     },
@@ -102,7 +115,7 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
     void fetchDetails(true);
   }, [fetchDetails]);
 
-  const saved = load.status === "ready" ? load.details.values : null;
+  const saved = load.status === "ready" ? load.saved : null;
   const dirty = Boolean(saved && current && hasPatientChanges(saved, current));
 
   /** Relê o que está no formulário (digitar, trocar a lista, remover ou adicionar linha). */
@@ -154,8 +167,8 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
     hadChanges.current = false;
     clearEncryptedDraft(draftKey(patientId));
     setError(null);
-    setCurrent(load.details.values);
-    setLoad({ ...load, restored: false, start: load.details.values });
+    setCurrent(load.saved);
+    setLoad({ ...load, restored: false, start: load.saved });
     setVersion((value) => value + 1);
   }
 
@@ -185,10 +198,10 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
 
     setSaving(true);
     setError(null);
-    const result = await fetchJson<{ error?: string; ok?: boolean }>(`/patients/${patientId}/details`, {
-      body: new FormData(form),
-      method: "POST",
-    });
+    const result = await fetchJson<{ error?: string; ok?: boolean; patientId?: number }>(
+      patientId === null ? "/patients/new" : `/patients/${patientId}/details`,
+      { body: new FormData(form), method: "POST" },
+    );
     if (!mounted.current) {
       return;
     }
@@ -197,6 +210,17 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
     if (result.ok && result.data.ok) {
       hadChanges.current = false;
       clearEncryptedDraft(draftKey(patientId));
+
+      // Cadastrado: a janela cumpriu o papel e o prontuário do novo paciente abre (a trava de rascunho vale).
+      if (patientId === null) {
+        showToast({ message: t("patientNew.created"), tone: "info" });
+        close(windowId);
+        if (result.data.patientId) {
+          openPatient({ patientId: result.data.patientId });
+        }
+        return;
+      }
+
       showToast({ message: t("patientDetails.saved"), tone: "info" });
       // A barra do paciente e as listas relêem o cadastro; o formulário recomeça do que foi salvo.
       revalidator.revalidate();
@@ -208,9 +232,18 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
     setError(result.data?.error || t("patientDetails.saveError"));
   }
 
-  const mergedInto = load.status === "ready" ? load.details.patient.mergedInto : null;
-  const initialValues =
-    load.status === "ready" ? { ...load.start, active: load.details.patient.active } : null;
+  /** Mesclado: o cadastro foi o duplicado e não se edita mais (o que permaneceu é que vale). */
+  function merged() {
+    hadChanges.current = false;
+    clearEncryptedDraft(draftKey(patientId));
+    showToast({ message: t("patientDetails.merged"), tone: "info" });
+    revalidator.revalidate();
+    void fetchDetails(false);
+  }
+
+  const patient = load.status === "ready" ? load.details?.patient : null;
+  const mergedInto = patient?.mergedInto ?? null;
+  const initialValues = load.status === "ready" ? load.start : null;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -259,8 +292,19 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
               <FormTab active={tab === "contact"} onClick={() => setTab("contact")}>
                 {t("patientDetails.tabContact")}
               </FormTab>
+              {patientId !== null && patient?.active ? (
+                <FormTab active={tab === "merge"} onClick={() => setTab("merge")}>
+                  {t("patientDetails.tabMerge")}
+                </FormTab>
+              ) : null}
             </div>
           </div>
+
+          {patient?.replaces.length ? (
+            <p className="mx-4 mt-4 text-sm text-term-muted">
+              {t("patientDetails.replaces", { names: patient.replaces.map((replaced) => replaced.name).join(", ") })}
+            </p>
+          ) : null}
 
           {load.restored ? (
             <p className="mx-4 mt-4 rounded border border-term-accent/40 px-4 py-2 text-sm">{t("patientDetails.restored")}</p>
@@ -274,11 +318,16 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
             onInput={sync}
           >
             <div data-tab="personal" hidden={tab !== "personal"}>
-              <PatientPersonalSection initialValues={initialValues} />
+              <PatientPersonalSection initialValues={initialValues} showActiveField={patientId !== null} />
             </div>
             <div data-tab="contact" hidden={tab !== "contact"}>
               <PatientContactSection initialValues={initialValues} />
             </div>
+            {patientId !== null && patient?.active ? (
+              <div data-tab="merge" hidden={tab !== "merge"}>
+                <PatientMergeSection blur={props.blur} onMerged={merged} patientId={patientId} patientName={patient.name} />
+              </div>
+            ) : null}
           </div>
 
           {/* Rodapé fixo: os avisos ficam junto dos botões, sempre à vista, sem depender da rolagem. */}
@@ -317,7 +366,7 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
               <span className={dirty ? "size-2 rounded-full bg-term-warn" : "size-2 rounded-full bg-term-faint"} />
               {dirty ? t("patientDetails.unsaved") : t("patientDetails.noChanges")}
             </span>
-            {patientId !== currentPatientId ? (
+            {patientId !== null && patientId !== currentPatientId ? (
               <button
                 className="h-10 rounded border border-term-line px-4 hover:border-term-accent"
                 onClick={() => openPatient({ patientId })}
@@ -339,7 +388,7 @@ export function PatientDetailsContent(props: { patientId: number; windowId: stri
               disabled={!dirty || saving}
               type="submit"
             >
-              {saving ? t("patientDetails.saving") : t("patientDetails.save")}
+              {saving ? t("patientDetails.saving") : patientId === null ? t("patientNew.save") : t("patientDetails.save")}
             </button>
             </div>
           </div>

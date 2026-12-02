@@ -1,6 +1,6 @@
-import { patientSaveErrorMessage } from "~/lib/patient-save-error";
+import { patientMergeErrorMessage, patientSaveErrorMessage } from "~/lib/patient-save-error";
 import { toPatientEditableValues, type PatientEditableValues } from "~/lib/patient-form-values";
-import { savePatient } from "~/lib/patients.server";
+import { mergePatientRecords, savePatient } from "~/lib/patients.server";
 import { prisma } from "~/lib/prisma.server";
 import { parsePatientForm } from "~/lib/validation/patients";
 
@@ -11,6 +11,8 @@ export type PatientDetails = {
     isDraft: boolean;
     mergedInto: { id: number; name: string } | null;
     name: string;
+    /** Cadastros que foram mesclados neste. */
+    replaces: Array<{ id: number; name: string }>;
   };
   values: PatientEditableValues;
 };
@@ -23,6 +25,7 @@ export async function loadPatientDetails(patientId: number): Promise<PatientDeta
       contacts: true,
       identifier: true,
       mergedInto: { select: { id: true, name: true } },
+      replaces: { orderBy: { name: "asc" }, select: { id: true, name: true } },
       telecom: true,
     },
   });
@@ -38,6 +41,7 @@ export async function loadPatientDetails(patientId: number): Promise<PatientDeta
       isDraft: patient.isDraft,
       mergedInto: patient.mergedInto,
       name: patient.name,
+      replaces: patient.replaces,
     },
     values: toPatientEditableValues(patient),
   };
@@ -45,8 +49,8 @@ export async function loadPatientDetails(patientId: number): Promise<PatientDeta
 
 /**
  * Salva o cadastro vindo da janela de detalhes. Devolve o resultado em vez de redirecionar: um
- * redirecionamento tiraria o médico do prontuário. Não mexe em `active` (ativar e inativar é da
- * página de cadastro), então um paciente inativo continua inativo.
+ * redirecionamento tiraria o médico do prontuário. A situação (ativo/inativo) só muda se o
+ * formulário trouxer o campo `active`; sem ele, um paciente inativo continua inativo.
  */
 export async function savePatientDetails(
   formData: FormData,
@@ -54,9 +58,42 @@ export async function savePatientDetails(
   patientId: number,
 ): Promise<{ ok: true } | { error: string }> {
   try {
-    await savePatient(parsePatientForm(formData), actorUserId, patientId, {});
+    const status = formData.get("active");
+    await savePatient(parsePatientForm(formData), actorUserId, patientId, status === null ? {} : { active: status !== "false" });
     return { ok: true };
   } catch (error) {
     return { error: patientSaveErrorMessage(error) };
+  }
+}
+
+/** Cadastra um paciente novo, sempre ativo (o formulário de cadastro não tem campo de situação). */
+export async function createPatientDetails(
+  formData: FormData,
+  actorUserId: number,
+): Promise<{ ok: true; patientId: number } | { error: string }> {
+  try {
+    const patient = await savePatient(parsePatientForm(formData), actorUserId);
+    return { ok: true, patientId: patient.id };
+  } catch (error) {
+    return { error: patientSaveErrorMessage(error) };
+  }
+}
+
+/** Mescla o paciente no destino escolhido (o campo `targetPatientId`); ele fica inativo e aponta para o destino. */
+export async function mergePatientDetails(
+  formData: FormData,
+  actorUserId: number,
+  patientId: number,
+): Promise<{ ok: true; targetPatientId: number } | { error: string }> {
+  const targetPatientId = Number(formData.get("targetPatientId"));
+  if (!Number.isInteger(targetPatientId) || targetPatientId <= 0) {
+    return { error: "Escolha o paciente de destino." };
+  }
+
+  try {
+    await mergePatientRecords({ actorUserId, sourcePatientId: patientId, targetPatientId });
+    return { ok: true, targetPatientId };
+  } catch (error) {
+    return { error: patientMergeErrorMessage(error) };
   }
 }

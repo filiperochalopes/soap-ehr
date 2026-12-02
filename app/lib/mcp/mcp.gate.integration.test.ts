@@ -64,7 +64,7 @@ test("MCP release gate: nothing identifying reaches the model, orders in a note 
   const rehydrateRoute = await import("~/routes/api.agent.rehydrate");
   const fhirPatientRoute = await import("~/routes/fhir.Patient");
   const remindersRoute = await import("~/routes/api.reminders.appointments");
-  const interfaceRoute = await import("~/routes/app.agenda");
+  const interfaceRoute = await import("~/routes/app.agenda.events");
 
   const patientIds: number[] = [];
   const user = await prisma.authUser.create({ data: { crm: CRM, crmUf: "NA", fullName: AUTHOR } });
@@ -186,7 +186,7 @@ test("MCP release gate: nothing identifying reaches the model, orders in a note 
           }),
         ),
       fhir: (token) => run(fhirPatientRoute.loader, new Request("http://ehr.test/fhir/Patient?_count=1", { headers: bearer(token) })),
-      interface: (token) => run(interfaceRoute.loader, new Request("http://ehr.test/app/agenda", { headers: bearer(token) })),
+      interface: (token) => run(interfaceRoute.loader, new Request("http://ehr.test/agenda/events", { headers: bearer(token) })),
       reminders: (token) => run(remindersRoute.loader, new Request("http://ehr.test/api/reminders/appointments?date=2030-03-05", { headers: bearer(token) })),
       rehydrate: (token) =>
         run(

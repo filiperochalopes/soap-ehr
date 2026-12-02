@@ -25,6 +25,9 @@ export const AGENDA_WINDOW_ID = "agenda";
 /** Id da janela "Buscar paciente" (a única aberta por atalho de teclado). */
 export const SEARCH_WINDOW_ID = "search";
 
+/** Id da janela "Novo paciente". */
+export const NEW_PATIENT_WINDOW_ID = "patient-new";
+
 const PATIENT_WINDOW_PREFIX = "patient:";
 
 /** Id da janela de detalhes de um paciente; cada paciente tem a sua. */

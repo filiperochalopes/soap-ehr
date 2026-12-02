@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  EMPTY_PATIENT_VALUES,
   formDataToValues,
   hasPatientChanges,
   normalizeValues,
@@ -11,6 +12,7 @@ import {
 } from "./patient-form-values";
 
 const BASE: PatientEditableValues = {
+  active: true,
   birthDate: "1984-03-09",
   contacts: [{ name: "Ana Alves", relationship: "mãe" }],
   gender: "female",
@@ -43,6 +45,7 @@ test("a form is read into values, with repeated fields kept in pairs and in orde
   );
 
   assert.deepEqual(values, {
+    active: true,
     birthDate: "1984-03-09",
     contacts: [{ name: "Ana", relationship: "mãe" }],
     gender: "female",
@@ -60,6 +63,7 @@ test("an unchecked draft box is absent from the form, and means not a draft", ()
 
 test("missing fields give empty values, never undefined", () => {
   assert.deepEqual(formDataToValues(form([])), {
+    active: true,
     birthDate: "",
     contacts: [],
     gender: "",
@@ -155,11 +159,30 @@ test("anything else in storage is ignored instead of breaking the form", () => {
 });
 
 test("reading a stored draft drops fields it was not asked to keep", () => {
-  const stored = JSON.stringify({ ...BASE, active: false, extra: "x" });
-  const parsed = parseStoredValues(stored);
+  const parsed = parseStoredValues(JSON.stringify({ ...BASE, extra: "x" }));
 
   assert.deepEqual(parsed, BASE);
-  assert.ok(parsed && !("active" in parsed) && !("extra" in parsed));
+  assert.ok(parsed && !("extra" in parsed));
+});
+
+test("a stored draft keeps the status it was saved with, and one without a true/false status is not trusted", () => {
+  assert.equal(parseStoredValues(JSON.stringify({ ...BASE, active: false }))?.active, false);
+  assert.equal(parseStoredValues(JSON.stringify({ ...BASE, active: "false" })), null);
+
+  const { active: _active, ...withoutStatus } = BASE;
+  assert.equal(parseStoredValues(JSON.stringify(withoutStatus)), null);
+});
+
+test("only the value \"false\" means inactive; a form with no status field is active", () => {
+  assert.equal(formDataToValues(form([["active", "false"]])).active, false);
+  assert.equal(formDataToValues(form([["active", "true"]])).active, true);
+  assert.equal(formDataToValues(form([["name", "x"]])).active, true);
+});
+
+test("changing only the status is a change, and so is changing it back and forth correctly", () => {
+  assert.equal(hasPatientChanges(BASE, { ...BASE, active: false }), true);
+  assert.equal(hasPatientChanges({ ...BASE, active: false }, { ...BASE, active: false }), false);
+  assert.equal(normalizeValues({ ...BASE, active: false }).active, false);
 });
 
 test("only the box value \"on\" means a draft", () => {
@@ -231,6 +254,7 @@ test("a stored row with an extra field comes back with only the known ones", () 
 
 test("a patient record becomes the form values: date as a field value, lower-case gender, pairs for identifiers and telecom", () => {
   const values = toPatientEditableValues({
+    active: true,
     birthDate: new Date("1984-03-09T00:00:00.000Z"),
     contacts: [{ name: "Ana Alves", relationship: "mãe" }],
     gender: "FEMALE",
@@ -241,6 +265,7 @@ test("a patient record becomes the form values: date as a field value, lower-cas
   });
 
   assert.deepEqual(values, {
+    active: true,
     birthDate: "1984-03-09",
     contacts: [{ name: "Ana Alves", relationship: "mãe" }],
     gender: "female",
@@ -260,10 +285,29 @@ test("a patient without a birth date gives an empty field, and extra record fiel
     isDraft: true,
     name: "Sem nascimento",
     telecom: [],
-    ...({ id: 7, active: false } as object),
+    ...({ id: 7 } as object),
+    active: false,
   });
 
   assert.equal(values.birthDate, "");
   assert.equal(values.isDraft, true);
-  assert.ok(!("id" in values) && !("active" in values));
+  assert.equal(values.active, false);
+  assert.ok(!("id" in values));
+});
+
+test("a new-patient form starts active and blank, and its blank spare rows are not a change", () => {
+  assert.equal(EMPTY_PATIENT_VALUES.active, true);
+  assert.equal(EMPTY_PATIENT_VALUES.name, "");
+  // O mesmo valor da primeira opção do campo Sexo: se divergisse, o cadastro novo já nasceria "com alterações".
+  assert.equal(EMPTY_PATIENT_VALUES.gender, "female");
+  assert.equal(
+    hasPatientChanges(EMPTY_PATIENT_VALUES, {
+      ...EMPTY_PATIENT_VALUES,
+      contacts: [{ name: "", relationship: "" }],
+      identifiers: [{ left: "", right: "" }],
+      telecom: [{ left: "", right: "" }],
+    }),
+    false,
+  );
+  assert.equal(hasPatientChanges(EMPTY_PATIENT_VALUES, { ...EMPTY_PATIENT_VALUES, name: "M" }), true);
 });

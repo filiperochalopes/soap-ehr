@@ -7,6 +7,7 @@ import {
   closeWindow,
   focusWindow,
   moveWindow,
+  NEW_PATIENT_WINDOW_ID,
   openWindow,
   parsePatientWindowId,
   patientWindowId,
@@ -120,4 +121,10 @@ test("an id that is not a valid patient window gives null", () => {
   for (const other of ["search", "patient:", "patient:0", "patient:-3", "patient:1.5", "patient:12x", "patient:abc", " patient:1", "Patient:1", "patient:1:2", "", "patient: 1", "patient:1 ", "patient:0x10", "patient:1e3", "patient:+5", "patient:99999999999999999999"]) {
     assert.equal(parsePatientWindowId(other), null, other);
   }
+});
+
+test("the new-patient window has one id of its own, apart from every patient's details window", () => {
+  assert.equal(NEW_PATIENT_WINDOW_ID, "patient-new");
+  assert.equal(parsePatientWindowId(NEW_PATIENT_WINDOW_ID), null);
+  assert.ok(![patientWindowId(1), "search", "agenda", "preview"].includes(NEW_PATIENT_WINDOW_ID));
 });

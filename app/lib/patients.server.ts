@@ -3,7 +3,14 @@ import type { Patient, Prisma, PrismaClient } from "@prisma/client";
 import { writeAuditLog } from "~/lib/audit.server";
 import { env } from "~/lib/env.server";
 import { rankByName } from "~/lib/patient-name-match";
-import { PATIENT_DUPLICATE_IDENTITY_MESSAGE, PATIENT_MERGED_MESSAGE } from "~/lib/patient-save-error";
+import {
+  PATIENT_DUPLICATE_IDENTITY_MESSAGE,
+  PATIENT_MERGE_ALREADY_MERGED_MESSAGE,
+  PATIENT_MERGE_NOT_FOUND_MESSAGE,
+  PATIENT_MERGE_SAME_MESSAGE,
+  PATIENT_MERGE_TARGET_INACTIVE_MESSAGE,
+  PATIENT_MERGED_MESSAGE,
+} from "~/lib/patient-save-error";
 import { prisma } from "~/lib/prisma.server";
 import type { PatientInput } from "~/lib/validation/patients";
 
@@ -557,7 +564,7 @@ export async function mergePatientRecords(args: {
   targetPatientId: number;
 }) {
   if (args.sourcePatientId === args.targetPatientId) {
-    throw new Error("Select a different patient as the merge target.");
+    throw new Error(PATIENT_MERGE_SAME_MESSAGE);
   }
 
   return prisma.$transaction(async (tx) => {
@@ -583,15 +590,15 @@ export async function mergePatientRecords(args: {
     ]);
 
     if (!sourcePatient || !targetPatient) {
-      throw new Error("Patient not found.");
+      throw new Error(PATIENT_MERGE_NOT_FOUND_MESSAGE);
     }
 
     if (!sourcePatient.active && sourcePatient.mergedIntoPatientId) {
-      throw new Error("This patient has already been merged into another record.");
+      throw new Error(PATIENT_MERGE_ALREADY_MERGED_MESSAGE);
     }
 
     if (!targetPatient.active || targetPatient.mergedIntoPatientId) {
-      throw new Error("The selected merge target is inactive.");
+      throw new Error(PATIENT_MERGE_TARGET_INACTIVE_MESSAGE);
     }
 
     const redirectedPatients = await tx.patient.updateMany({
