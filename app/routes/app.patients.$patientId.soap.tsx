@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Form,
   Link,
   isRouteErrorResponse,
   redirect,
@@ -33,6 +32,7 @@ import {
   clearEncryptedDraft,
   loadEncryptedDraft,
   migratePlainSessionDraft,
+  patientDraftPrefix,
   persistEncryptedDraft,
 } from "~/lib/encrypted-draft-storage";
 import {
@@ -52,7 +52,6 @@ import { soapPlugins } from "~/lib/soap-plugins/registry";
 import { parseNarrativeForm } from "~/lib/validation/narrative";
 import { parseSoapForm } from "~/lib/validation/soap";
 import {
-  formatDate,
   formatDateTime,
   formatPatientAge,
   toDateTimeLocalValue,
@@ -388,8 +387,8 @@ function SoapNoteForm(props: {
 }) {
   const { t } = useTranslation();
   const storageKey = props.linkedAppointment
-    ? `patient:${props.patientId}:appointment:${props.linkedAppointment.id}:draft:soap`
-    : `patient:${props.patientId}:draft:soap`;
+    ? `${patientDraftPrefix(props.patientId)}appointment:${props.linkedAppointment.id}:draft:soap`
+    : `${patientDraftPrefix(props.patientId)}draft:soap`;
   const baselineRef = useRef(props.defaultEncounteredAt);
   const emptyState: SoapDraftState = {
     assessment: "",
@@ -477,7 +476,6 @@ function SoapNoteForm(props: {
   useEffect(() => {
     previewStore.patch({
       encounteredAt: formState.encounteredAt,
-      kind: "soap",
       parts: soapPreviewParts(formState, {
         assessment: t("history.sectionA"),
         objective: t("history.sectionO"),
@@ -723,7 +721,7 @@ function NarrativeNoteForm(props: {
   tabs: ReactNode;
 }) {
   const { t } = useTranslation();
-  const storageKey = `patient:${props.patientId}:draft:narrative`;
+  const storageKey = `${patientDraftPrefix(props.patientId)}draft:narrative`;
   const baselineRef = useRef(props.defaultEncounteredAt);
   const emptyState: NarrativeDraftState = {
     body: "",
@@ -799,7 +797,6 @@ function NarrativeNoteForm(props: {
   useEffect(() => {
     previewStore.patch({
       encounteredAt: formState.encounteredAt,
-      kind: "narrative",
       parts: narrativePreviewParts(formState, { body: t("soapForm.narrativeSection"), title: t("soapForm.noteTitle") }),
     });
   }, [formState, t]);
@@ -1139,13 +1136,16 @@ export default function SoapRoute() {
   const patientLabel = [patient.name, patientAge].filter(Boolean).join(" · ");
   useEffect(() => {
     previewStore.patch({ patientLabel });
-    return () => previewStore.clear();
-  }, [patient.id, patientLabel]);
+  }, [patientLabel]);
+
+  // Ao sair do paciente a pré-visualização esvazia; mudar só o rótulo (nome ou idade editados
+  // numa janela) não pode apagar o texto que o formulário já publicou.
+  useEffect(() => () => previewStore.clear(), [patient.id]);
 
   const draftStorageKey = linkedAppointment
-    ? `patient:${patient.id}:appointment:${linkedAppointment.id}:draft:soap`
-    : `patient:${patient.id}:draft:soap`;
-  const narrativeDraftStorageKey = `patient:${patient.id}:draft:narrative`;
+    ? `${patientDraftPrefix(patient.id)}appointment:${linkedAppointment.id}:draft:soap`
+    : `${patientDraftPrefix(patient.id)}draft:soap`;
+  const narrativeDraftStorageKey = `${patientDraftPrefix(patient.id)}draft:narrative`;
   const activeDraftStorageKey = noteType === "soap" ? draftStorageKey : narrativeDraftStorageKey;
 
   useEffect(() => {
@@ -1156,14 +1156,14 @@ export default function SoapRoute() {
     const savedAppointmentId = parseOptionalPositiveInt(searchParams.get("appointmentId"));
 
     if (savedType === "soap") {
-      clearEncryptedDraft(`patient:${patient.id}:draft:soap`);
+      clearEncryptedDraft(`${patientDraftPrefix(patient.id)}draft:soap`);
       if (savedAppointmentId) {
-        clearEncryptedDraft(`patient:${patient.id}:appointment:${savedAppointmentId}:draft:soap`);
+        clearEncryptedDraft(`${patientDraftPrefix(patient.id)}appointment:${savedAppointmentId}:draft:soap`);
       }
     }
 
     if (savedType === "narrative") {
-      clearEncryptedDraft(`patient:${patient.id}:draft:narrative`);
+      clearEncryptedDraft(`${patientDraftPrefix(patient.id)}draft:narrative`);
     }
 
     // "Salvar e abrir" (trava de rascunho): salvo e confirmado, segue para o prontuário escolhido.

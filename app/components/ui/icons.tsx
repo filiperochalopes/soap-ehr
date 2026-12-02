@@ -25,12 +25,6 @@ const PATHS = {
       <path d="M16 2v4M8 2v4M3 10h18" />
     </>
   ),
-  globe: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" />
-    </>
-  ),
   chevron: <path d="m6 9 6 6 6-6" />,
   "chev-l": <path d="m15 18-6-6 6-6" />,
   "chev-r": <path d="m9 18 6-6-6-6" />,

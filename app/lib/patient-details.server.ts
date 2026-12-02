@@ -1,9 +1,8 @@
 import { patientSaveErrorMessage } from "~/lib/patient-save-error";
-import type { PatientEditableValues } from "~/lib/patient-form-values";
+import { toPatientEditableValues, type PatientEditableValues } from "~/lib/patient-form-values";
 import { savePatient } from "~/lib/patients.server";
 import { prisma } from "~/lib/prisma.server";
 import { parsePatientForm } from "~/lib/validation/patients";
-import { toDateInputValue } from "~/lib/utils";
 
 export type PatientDetails = {
   patient: {
@@ -40,15 +39,7 @@ export async function loadPatientDetails(patientId: number): Promise<PatientDeta
       mergedInto: patient.mergedInto,
       name: patient.name,
     },
-    values: {
-      birthDate: toDateInputValue(patient.birthDate),
-      contacts: patient.contacts.map((contact) => ({ name: contact.name, relationship: contact.relationship })),
-      gender: patient.gender.toLowerCase(),
-      identifiers: patient.identifier.map((identifier) => ({ left: identifier.system, right: identifier.value })),
-      isDraft: patient.isDraft,
-      name: patient.name,
-      telecom: patient.telecom.map((contactPoint) => ({ left: contactPoint.system, right: contactPoint.value })),
-    },
+    values: toPatientEditableValues(patient),
   };
 }
 

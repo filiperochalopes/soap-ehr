@@ -26,7 +26,6 @@ const ptBR = {
     description:
       "Construído a partir de todos os registros SOAP anteriores, priorizando problemas e condições derivados da avaliação.",
     empty: "Ainda não há registros SOAP anteriores para gerar o resumo.",
-    label: "Resumo com IA",
     loading: "Carregando resumo IPS com IA...",
     title: "Visão clínica no estilo IPS",
   },
@@ -181,6 +180,7 @@ const ptBR = {
     details: "Detalhes",
     hints: "↑ ↓ escolhem · ↵ abre o prontuário · esc fecha",
     label: "Buscar paciente",
+    failed: "Não foi possível buscar agora. Tente de novo.",
     newPatient: "Novo paciente",
     none: "Nenhum paciente encontrado.",
     noBirthDate: "Nascimento pendente",

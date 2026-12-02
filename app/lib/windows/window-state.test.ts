@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   CASCADE_STEP,
   clampPosition,
-  closeTopWindow,
   closeWindow,
   focusWindow,
   moveWindow,
@@ -70,15 +69,6 @@ test("closing removes only that window", () => {
 
   assert.deepEqual(ids(closeWindow(windows, "b")), ["a", "c"]);
   assert.deepEqual(ids(closeWindow(windows, "zzz")), ["a", "b", "c"]);
-});
-
-test("esc closes the topmost window, one at a time, and does nothing with none open", () => {
-  let windows = ["a", "b"].reduce((acc, id) => openWindow(acc, id, { x: 0, y: 0 }), [] as WindowEntry[]);
-  windows = closeTopWindow(windows);
-  assert.deepEqual(ids(windows), ["a"]);
-  windows = closeTopWindow(windows);
-  assert.deepEqual(ids(windows), []);
-  assert.deepEqual(closeTopWindow(windows), []);
 });
 
 test("moving keeps the window inside the visible area, on every side", () => {

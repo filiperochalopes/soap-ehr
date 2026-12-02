@@ -12,11 +12,12 @@ import {
   searchActivePatientIds,
   sortByIdOrder,
 } from "~/lib/patients.server";
+import { toPatientEditableValues } from "~/lib/patient-form-values";
 import { patientSaveErrorMessage } from "~/lib/patient-save-error";
 import { prisma } from "~/lib/prisma.server";
 import { getUiTimeZone } from "~/lib/settings.server";
 import { parsePatientForm } from "~/lib/validation/patients";
-import { formatDate, formatPatientAge, toDateInputValue } from "~/lib/utils";
+import { formatDate, formatPatientAge } from "~/lib/utils";
 
 const MERGE_CANDIDATE_LIMIT = 10;
 
@@ -82,25 +83,7 @@ export async function loader({
       )
     : [];
 
-  const formValues: PatientFormValues = {
-    active: patient.active,
-    birthDate: toDateInputValue(patient.birthDate),
-    contacts: patient.contacts.map((contact) => ({
-      name: contact.name,
-      relationship: contact.relationship,
-    })),
-    gender: patient.gender.toLowerCase(),
-    isDraft: patient.isDraft,
-    identifiers: patient.identifier.map((identifier) => ({
-      left: identifier.system,
-      right: identifier.value,
-    })),
-    name: patient.name,
-    telecom: patient.telecom.map((contactPoint) => ({
-      left: contactPoint.system,
-      right: contactPoint.value,
-    })),
-  };
+  const formValues: PatientFormValues = { ...toPatientEditableValues(patient), active: patient.active };
 
   return { mergeCandidates, mergeQuery, mergedFrom, patient, formValues, timeZone };
 }

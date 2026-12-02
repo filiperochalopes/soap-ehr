@@ -5,9 +5,9 @@ import { getTodayDateInputValue } from "~/lib/utils";
 
 export async function loader({ request }: { request: Request }) {
   const auth = await requireUserSession(request);
-  const patientPersonalDataPrivacy = await getPatientPersonalDataPrivacy(request);
+  const [patientPersonalDataPrivacy, timeZone] = await Promise.all([getPatientPersonalDataPrivacy(request), getUiTimeZone()]);
   // O dia de hoje no consultório, para a janela de agenda abrir e "Hoje" voltar nele.
-  const today = getTodayDateInputValue(await getUiTimeZone());
+  const today = getTodayDateInputValue(timeZone);
   return { patientPersonalDataPrivacy, today, user: auth.user };
 }
 

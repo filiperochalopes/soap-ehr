@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, useNavigation } from "react-router";
 
-import { ENCOUNTER_FORM_ID } from "~/components/windows/draft-guard";
+import { ENCOUNTER_FORM_ID, submitEncounterForm } from "~/components/windows/draft-guard";
 import { canSaveFrom, isSaveShortcut } from "~/lib/windows/save-shortcut";
 import { cn } from "~/lib/utils";
 
@@ -31,9 +31,8 @@ export function FormFrame(props: {
       }
 
       event.preventDefault();
-      const form = document.getElementById(ENCOUNTER_FORM_ID);
-      if (!sending.current && form instanceof HTMLFormElement && form.reportValidity()) {
-        form.requestSubmit();
+      if (!sending.current) {
+        submitEncounterForm();
       }
     };
     document.addEventListener("keydown", onKeyDown);

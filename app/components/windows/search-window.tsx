@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useFetcher } from "react-router";
+import { Link } from "react-router";
 
 import { Icon } from "~/components/ui/icons";
 import { useDraftGuard } from "~/components/windows/draft-guard";
 import { useWindows } from "~/components/windows/window-provider";
 import type { PatientSearchRow } from "~/lib/patient-search-view";
+import { usePatientSearch } from "~/lib/use-patient-search";
 import { moveSelection } from "~/lib/windows/list-selection";
 import { patientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { cn } from "~/lib/utils";
-
-type SearchResult = { patients: PatientSearchRow[]; total: number };
 
 /** "1984-03-09" -> "09/03/1984", sem passar por Date (o fuso do navegador não pode mudar o dia). */
 function formatBirthDate(value: string | null) {
@@ -26,28 +25,15 @@ export function SearchWindowContent(props: { blur: boolean }) {
   const { t } = useTranslation();
   const { close, open } = useWindows();
   const { openPatient } = useDraftGuard();
-  const fetcher = useFetcher<SearchResult>();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const patients = fetcher.data?.patients ?? [];
-  const total = fetcher.data?.total ?? 0;
+  const { failed, result } = usePatientSearch(query);
+  const patients = result?.patients ?? [];
+  const total = result?.total ?? 0;
   const sensitive = props.blur ? "privacy-blur" : undefined;
 
   useEffect(() => inputRef.current?.focus(), []);
-
-  // Busca depois de uma pausa na digitação; a primeira (campo vazio) é imediata.
-  useEffect(() => {
-    const timeout = window.setTimeout(
-      () => {
-        fetcher.load(`/patients/search?q=${encodeURIComponent(query)}`);
-        setSelected(0);
-      },
-      query ? 200 : 0,
-    );
-    return () => window.clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `fetcher` muda a cada resposta
-  }, [query]);
 
   // Abre direto, ou mostra a trava de rascunho; a janela só fecha se o prontuário abrir.
   function openRecord(patient: PatientSearchRow) {
@@ -71,7 +57,10 @@ export function SearchWindowContent(props: { blur: boolean }) {
         <input
           aria-label={t("search.label")}
           className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-lg placeholder:text-term-faint focus:ring-0"
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setSelected(0);
+          }}
           placeholder={t("search.placeholder")}
           ref={inputRef}
           value={query}
@@ -139,7 +128,12 @@ export function SearchWindowContent(props: { blur: boolean }) {
             </li>
           );
         })}
-        {fetcher.data && !patients.length ? (
+        {failed ? (
+          <li className="px-4 py-2 text-sm text-term-warn" role="alert">
+            {t("search.failed")}
+          </li>
+        ) : null}
+        {result && !patients.length && !failed ? (
           <li className="px-4 py-6 text-sm text-term-muted">{t("search.none")}</li>
         ) : null}
       </ul>

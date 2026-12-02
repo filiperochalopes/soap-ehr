@@ -72,11 +72,6 @@ export function closeWindow(windows: WindowEntry[], id: string): WindowEntry[] {
   return windows.filter((entry) => entry.id !== id);
 }
 
-/** Esc: fecha só a janela da frente. */
-export function closeTopWindow(windows: WindowEntry[]): WindowEntry[] {
-  return windows.slice(0, -1);
-}
-
 /** Mantém a janela inteira dentro da área; se ela é maior que a área, fica no canto superior esquerdo. */
 export function clampPosition(position: Point, size: Size, area: Area): Point {
   const maxX = Math.max(area.left, area.left + area.width - size.width);

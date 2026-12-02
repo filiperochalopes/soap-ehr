@@ -9,11 +9,10 @@ import {
   APPOINTMENT_STATUSES,
   DEFAULT_APPOINTMENT_TYPE,
   parseEventForm,
-  type AgendaEventError,
 } from "~/lib/agenda/agenda-event";
 import type { AgendaDay, AgendaItem, AgendaView } from "~/lib/agenda/agenda.server";
 import { fetchJson } from "~/lib/fetch-json";
-import type { PatientSearchRow } from "~/lib/patient-search-view";
+import { usePatientSearch } from "~/lib/use-patient-search";
 import { cn } from "~/lib/utils";
 
 type AgendaData = { date: string; days: AgendaDay[]; timeZone: string; total: number; view: AgendaView };
@@ -92,36 +91,15 @@ function PatientPicker(props: {
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState(props.name);
-  const [results, setResults] = useState<PatientSearchRow[]>([]);
-  const [open, setOpen] = useState(false);
-  const typed = useRef(false);
+  const [typing, setTyping] = useState(false);
+  const { failed, result } = usePatientSearch(query, typing);
+  const results = result?.patients.slice(0, 6) ?? [];
 
   // O texto acompanha o paciente escolhido (outro evento selecionado, ou "novo evento").
   useEffect(() => {
-    typed.current = false;
+    setTyping(false);
     setQuery(props.name);
-    setOpen(false);
   }, [props.name, props.patientId]);
-
-  useEffect(() => {
-    if (!typed.current) {
-      return;
-    }
-
-    let cancelled = false;
-    const timeout = window.setTimeout(async () => {
-      const result = await fetchJson<{ patients: PatientSearchRow[] }>(`/patients/search?q=${encodeURIComponent(query)}`);
-      if (!cancelled && result.ok) {
-        setResults(result.data.patients.slice(0, 6));
-        setOpen(true);
-      }
-    }, 200);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [query]);
 
   return (
     <div className="relative">
@@ -133,21 +111,25 @@ function PatientPicker(props: {
         autoComplete="off"
         className={cn("h-10 w-full pl-8", props.blur && props.patientId ? "privacy-blur" : undefined)}
         onChange={(event) => {
-          typed.current = true;
+          setTyping(true);
           setQuery(event.currentTarget.value);
         }}
         placeholder={t("agenda.patientPlaceholder")}
         value={query}
       />
-      {open && results.length ? (
+      {typing && failed ? (
+        <p className="mt-1 text-sm text-term-warn" role="alert">
+          {t("search.failed")}
+        </p>
+      ) : null}
+      {typing && results.length ? (
         <ul className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded border border-term-line bg-term-panel shadow-2xl shadow-black/40" role="listbox">
           {results.map((patient) => (
             <li key={patient.id} role="option" aria-selected={patient.id === props.patientId}>
               <button
                 className="flex w-full items-center gap-2 px-2 py-2 text-left hover:bg-term-raised"
                 onClick={() => {
-                  typed.current = false;
-                  setOpen(false);
+                  setTyping(false);
                   props.onPick({ id: patient.id, name: patient.name });
                 }}
                 type="button"
@@ -191,18 +173,27 @@ export function AgendaWindowContent(props: { blur: boolean; today: string }) {
     };
   }, []);
 
+  // Só a resposta da última consulta atualiza a tela: com cliques rápidos em "próximo", uma resposta
+  // atrasada de um dia anterior não pode sobrepor a do dia que está à vista.
+  const latestRequest = useRef(0);
+
   const fetchAgenda = useCallback(async (nextDate: string, nextView: AgendaView) => {
+    const request = ++latestRequest.current;
     const result = await fetchJson<AgendaData>(`/agenda/events?date=${nextDate}&view=${nextView}`);
     if (!mounted.current) {
       return null;
     }
 
-    if (!result.ok || !result.data?.days) {
-      setLoad({ status: "error" });
+    if (!result.ok) {
+      if (request === latestRequest.current) {
+        setLoad({ status: "error" });
+      }
       return null;
     }
 
-    setLoad({ data: result.data, status: "ready" });
+    if (request === latestRequest.current) {
+      setLoad({ data: result.data, status: "ready" });
+    }
     return result.data;
   }, []);
 
@@ -211,7 +202,6 @@ export function AgendaWindowContent(props: { blur: boolean; today: string }) {
     void fetchAgenda(date, view);
   }, [date, fetchAgenda, view]);
 
-  const items = load.status === "ready" ? load.data.days.flatMap((day) => day.items) : [];
   const dayItems = load.status === "ready" ? (load.data.days.find((day) => day.date === date)?.items ?? []) : [];
 
   function select(item: AgendaItem) {
@@ -248,7 +238,7 @@ export function AgendaWindowContent(props: { blur: boolean; today: string }) {
     const data = toFormData(form, "save");
     const parsed = parseEventForm(data);
     if (!parsed.ok) {
-      setError(messageFor((parsed as { error: AgendaEventError }).error));
+      setError(messageFor(parsed.error));
       return;
     }
 
@@ -265,7 +255,7 @@ export function AgendaWindowContent(props: { blur: boolean; today: string }) {
       const savedId = result.data.id ?? null;
       const nextDate = form.date;
       setDate(nextDate);
-      const refreshed = await fetchAgenda(nextDate, view === "week" ? "week" : "day");
+      const refreshed = await fetchAgenda(nextDate, view);
       const saved = refreshed?.days.flatMap((day) => day.items).find((item) => item.id === savedId);
       if (saved) {
         select(saved);
@@ -540,7 +530,7 @@ export function AgendaWindowContent(props: { blur: boolean; today: string }) {
 
       {load.status === "ready" && view === "week" ? (
         <div className="flex border-t border-term-line px-4 py-2 text-sm text-term-muted">
-          <span>{t(items.length === 1 ? "agenda.countOne" : "agenda.countMany", { count: items.length })}</span>
+          <span>{t(load.data.total === 1 ? "agenda.countOne" : "agenda.countMany", { count: load.data.total })}</span>
           <span className="ml-auto">{t("agenda.timezone", { zone: load.data.timeZone })}</span>
         </div>
       ) : null}

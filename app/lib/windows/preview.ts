@@ -7,7 +7,6 @@ export type PreviewPart = { num: string; text: string; title: string };
 
 export type PreviewSnapshot = {
   encounteredAt: string;
-  kind: "narrative" | "soap";
   parts: PreviewPart[];
   patientLabel: string;
 };
@@ -70,7 +69,7 @@ export function createPreviewStore() {
         return;
       }
 
-      snapshot = { encounteredAt: "", kind: "soap", parts: [], patientLabel: "", ...snapshot, ...patch };
+      snapshot = { encounteredAt: "", parts: [], patientLabel: "", ...snapshot, ...patch };
       notify();
     },
     subscribe(listener: () => void) {

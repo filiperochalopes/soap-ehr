@@ -25,6 +25,11 @@ export async function loader({ request }: { request: Request }) {
  * Salva ou exclui um evento. Responde JSON (`{ ok: true }` ou `{ error }`), nunca redireciona, para
  * a pessoa continuar no prontuário.
  */
+/** 200 em caso de sucesso; senão o status do erro conhecido, ou 500. */
+function statusOf(result: { ok: true } | { error: string; ok: false }, byError: Record<string, number>) {
+  return result.ok ? 200 : (byError[result.error] ?? 500);
+}
+
 export async function action({ request }: { request: Request }) {
   const auth = await requireUserSession(request);
   const data = await request.formData();
@@ -37,7 +42,7 @@ export async function action({ request }: { request: Request }) {
     }
 
     const result = await deleteAgendaEvent(id, auth.user.id);
-    return Response.json(result, { headers: NO_STORE, status: result.ok ? 200 : result.error === "not-found" ? 404 : result.error === "linked" ? 409 : 500 });
+    return Response.json(result, { headers: NO_STORE, status: statusOf(result, { linked: 409, "not-found": 404 }) });
   }
 
   if (intent !== "save") {
@@ -50,5 +55,5 @@ export async function action({ request }: { request: Request }) {
   }
 
   const result = await saveAgendaEvent(parsed.value, await getUiTimeZone(), auth.user.id);
-  return Response.json(result, { headers: NO_STORE, status: result.ok ? 200 : result.error === "not-found" ? 404 : result.error === "patient" ? 400 : 500 });
+  return Response.json(result, { headers: NO_STORE, status: statusOf(result, { "not-found": 404, patient: 400 }) });
 }

@@ -4,7 +4,6 @@ import { writeAuditLog } from "~/lib/audit.server";
 import { saveAppointment } from "~/lib/appointments.server";
 import { weekDays } from "~/lib/agenda/agenda-date";
 import type { AgendaEventValue } from "~/lib/agenda/agenda-event";
-import { avatarInitials } from "~/lib/patient-search-view";
 import { prisma } from "~/lib/prisma.server";
 import { getDayRangeForTimeZone, parseDateTimeInput, toDateTimeLocalValue } from "~/lib/utils";
 
@@ -16,7 +15,6 @@ export type AgendaItem = {
   /** Horários do consultório (`HH:mm`). */
   end: string;
   id: number;
-  initials: string;
   minutes: number;
   patientId: number;
   patientName: string;
@@ -61,7 +59,6 @@ export async function listAgenda(options: {
       date: start.slice(0, 10),
       end: end.slice(11, 16),
       id: row.id,
-      initials: avatarInitials(row.patient.name),
       minutes: Math.round((row.end.getTime() - row.start.getTime()) / 60_000),
       patientId: row.patient.id,
       patientName: row.patient.name,

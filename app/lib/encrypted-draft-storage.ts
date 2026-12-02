@@ -188,6 +188,15 @@ export function clearEncryptedDraft(storageKey: string) {
 }
 
 /**
+ * Prefixo de todas as chaves de rascunho de um paciente (SOAP, narrativa, ligados a consulta). A
+ * rota do prontuário monta as chaves a partir dele e a trava de rascunho procura por ele; os dois
+ * usam esta função para o formato não se desencontrar. O ":" final impede que 7 confunda com 70.
+ */
+export function patientDraftPrefix(patientId: number): string {
+  return `patient:${patientId}:`;
+}
+
+/**
  * Existe rascunho guardado cuja chave começa por `keyPrefix` (ex.: `patient:7:`)? O formulário só
  * mantém o rascunho enquanto há texto e o apaga quando fica vazio, então a presença da chave é o
  * sinal de "tem texto não salvo", inclusive o da outra aba (SOAP/Narrativa) e o de uma consulta.

@@ -113,8 +113,7 @@
     @apply inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium transition hover:border-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  /* Botões "tonais" antigos (violeta e esmeralda) agora usam o acento único do tema. */
-  .button-tonal-violet,
+  /* Botão "tonal" antigo (esmeralda) usa o acento único do tema. */
   .button-tonal-emerald {
     background: var(--accent-soft);
     border: 1px solid rgba(168, 196, 126, 0.4);

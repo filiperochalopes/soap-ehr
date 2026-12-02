@@ -67,8 +67,8 @@ test("the agenda window lists a day and a week, saves, reschedules and deletes e
     assert.deepEqual(items.map((item) => item.start), ["08:00", "09:00"], "ordered by time");
     const marinaItem = items.find((item) => item.patientId === marina)!;
     assert.deepEqual(
-      { date: marinaItem.date, end: marinaItem.end, initials: marinaItem.initials, minutes: marinaItem.minutes, name: marinaItem.patientName, reminder: marinaItem.reminder, status: marinaItem.status, type: marinaItem.type },
-      { date: "2026-12-01", end: "09:30", initials: "MA", minutes: 30, name: `Marina ${word} Alves`, reminder: "pending", status: "booked", type: "Consulta" },
+      { date: marinaItem.date, end: marinaItem.end, minutes: marinaItem.minutes, name: marinaItem.patientName, reminder: marinaItem.reminder, status: marinaItem.status, type: marinaItem.type },
+      { date: "2026-12-01", end: "09:30", minutes: 30, name: `Marina ${word} Alves`, reminder: "pending", status: "booked", type: "Consulta" },
     );
     assert.equal(day.total, day.days[0].items.length);
 

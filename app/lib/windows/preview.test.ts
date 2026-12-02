@@ -47,10 +47,9 @@ test("the store starts empty, merges what each side publishes, and clears", () =
   assert.equal(store.get(), null);
 
   store.patch({ patientLabel: "Marina · 42 anos" });
-  store.patch({ encounteredAt: "2026-12-01T10:00", kind: "soap", parts: [{ num: "01 / S", text: "x", title: "Subjetivo" }] });
+  store.patch({ encounteredAt: "2026-12-01T10:00", parts: [{ num: "01 / S", text: "x", title: "Subjetivo" }] });
   assert.deepEqual(store.get(), {
     encounteredAt: "2026-12-01T10:00",
-    kind: "soap",
     parts: [{ num: "01 / S", text: "x", title: "Subjetivo" }],
     patientLabel: "Marina · 42 anos",
   });

@@ -12,7 +12,7 @@ const GENDER_KEYS: Record<string, string> = {
 
 /**
  * Barra fixa do paciente: `PACIENTE / <id>`, nome, idade e sexo, e o dia do atendimento.
- * O nome abre o cadastro (a janela de detalhes chega com a #10).
+ * O nome abre o cadastro em uma janela de detalhes.
  */
 export function PatientBar(props: {
   age: string | null;

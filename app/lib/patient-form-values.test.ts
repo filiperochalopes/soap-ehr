@@ -6,6 +6,7 @@ import {
   hasPatientChanges,
   normalizeValues,
   parseStoredValues,
+  toPatientEditableValues,
   type PatientEditableValues,
 } from "./patient-form-values";
 
@@ -226,4 +227,43 @@ test("a stored row with an extra field comes back with only the known ones", () 
     identifiers: [{ left: "cpf", right: "111" }],
     telecom: [{ left: "phone", right: "7199" }],
   });
+});
+
+test("a patient record becomes the form values: date as a field value, lower-case gender, pairs for identifiers and telecom", () => {
+  const values = toPatientEditableValues({
+    birthDate: new Date("1984-03-09T00:00:00.000Z"),
+    contacts: [{ name: "Ana Alves", relationship: "mãe" }],
+    gender: "FEMALE",
+    identifier: [{ system: "cpf", value: "12345678901" }],
+    isDraft: false,
+    name: "Marina Alves",
+    telecom: [{ system: "phone", value: "11999990000" }],
+  });
+
+  assert.deepEqual(values, {
+    birthDate: "1984-03-09",
+    contacts: [{ name: "Ana Alves", relationship: "mãe" }],
+    gender: "female",
+    identifiers: [{ left: "cpf", right: "12345678901" }],
+    isDraft: false,
+    name: "Marina Alves",
+    telecom: [{ left: "phone", right: "11999990000" }],
+  });
+});
+
+test("a patient without a birth date gives an empty field, and extra record fields are not copied", () => {
+  const values = toPatientEditableValues({
+    birthDate: null,
+    contacts: [],
+    gender: "unknown",
+    identifier: [],
+    isDraft: true,
+    name: "Sem nascimento",
+    telecom: [],
+    ...({ id: 7, active: false } as object),
+  });
+
+  assert.equal(values.birthDate, "");
+  assert.equal(values.isDraft, true);
+  assert.ok(!("id" in values) && !("active" in values));
 });

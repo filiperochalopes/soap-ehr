@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hasStoredDraft } from "./encrypted-draft-storage";
+import { hasStoredDraft, patientDraftPrefix } from "./encrypted-draft-storage";
 
 function fakeStorage(keys: string[]): Pick<Storage, "key" | "length"> {
   return { key: (index) => keys[index] ?? null, length: keys.length };
@@ -56,4 +56,12 @@ test("an empty or unreadable storage means no draft, never an error", () => {
     key: () => null,
   } as Pick<Storage, "key" | "length">;
   assert.equal(hasStoredDraft("patient:7:", { local: blocked, session: EMPTY }), false);
+});
+
+test("the patient draft prefix is the one every draft key of that patient starts with, and never matches another patient", () => {
+  assert.equal(patientDraftPrefix(7), "patient:7:");
+
+  const local = fakeStorage(["encrypted-draft:patient:70:draft:soap"]);
+  assert.equal(hasStoredDraft(patientDraftPrefix(7), { local, session: EMPTY }), false);
+  assert.equal(hasStoredDraft(patientDraftPrefix(70), { local, session: EMPTY }), true);
 });

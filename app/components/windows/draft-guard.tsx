@@ -3,12 +3,26 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
 import { useWindows } from "~/components/windows/window-provider";
-import { hasStoredDraft } from "~/lib/encrypted-draft-storage";
+import { hasStoredDraft, patientDraftPrefix } from "~/lib/encrypted-draft-storage";
 import { decideOpenPatient, patientRecordPath } from "~/lib/windows/draft-lock";
 import { AGENDA_WINDOW_ID, PREVIEW_WINDOW_ID, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 
 /** Id do formulário de atendimento (SOAP ou narrativa) que "Salvar e abrir" envia. */
 export const ENCOUNTER_FORM_ID = "encounter-form";
+
+/**
+ * Envia o formulário do atendimento pelo mesmo caminho do botão Salvar. Falta campo obrigatório: o
+ * navegador mostra onde, nada é enviado e o rascunho segue como está (devolve false).
+ */
+export function submitEncounterForm(): boolean {
+  const form = document.getElementById(ENCOUNTER_FORM_ID);
+  if (!(form instanceof HTMLFormElement) || !form.reportValidity()) {
+    return false;
+  }
+
+  form.requestSubmit();
+  return true;
+}
 
 type OpenTarget = { appointmentId?: number | null; patientId: number };
 
@@ -37,16 +51,20 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
   const pending = useRef<string | null>(null);
   const [lockedTo, setLockedTo] = useState<string | null>(null);
 
+  // A busca e a agenda cumpriram o papel (escolher o paciente) e a pré-visualização era do
+  // prontuário que estava aberto: ao abrir outro, as três saem.
+  const closeCoveringWindows = useCallback(() => {
+    close(SEARCH_WINDOW_ID);
+    close(AGENDA_WINDOW_ID);
+    close(PREVIEW_WINDOW_ID);
+  }, [close]);
+
   const go = useCallback(
     (path: string) => {
-      // A busca e a agenda cumpriram o papel (escolher o paciente): fecham ao abrir o prontuário.
-      close(SEARCH_WINDOW_ID);
-      close(AGENDA_WINDOW_ID);
-      // A pré-visualização é do prontuário que estava aberto; ao abrir outro, ela não tem mais o que mostrar.
-      close(PREVIEW_WINDOW_ID);
+      closeCoveringWindows();
       navigate(path);
     },
-    [close, navigate],
+    [closeCoveringWindows, navigate],
   );
 
   const openPatient = useCallback(
@@ -56,7 +74,7 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
       const decision = decideOpenPatient({
         currentPatientId: patientId,
         liveDraft,
-        storedDraft: patientId !== null && hasStoredDraft(`patient:${patientId}:`),
+        storedDraft: patientId !== null && hasStoredDraft(patientDraftPrefix(patientId)),
         targetPatientId: target.patientId,
       });
 
@@ -78,9 +96,7 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
         const path = pending.current;
         pending.current = null;
         if (path) {
-          close(SEARCH_WINDOW_ID);
-          close(AGENDA_WINDOW_ID);
-          close(PREVIEW_WINDOW_ID);
+          closeCoveringWindows();
         }
         return path;
       },
@@ -95,17 +111,19 @@ export function DraftGuardProvider({ children }: { children: ReactNode }) {
         current.current.liveDraft = live;
       },
     }),
-    [close, openPatient],
+    [closeCoveringWindows, openPatient],
   );
 
   function saveAndOpen() {
-    const form = document.getElementById(ENCOUNTER_FORM_ID);
+    const target = lockedTo;
     setLockedTo(null);
 
-    // Falta campo obrigatório: o navegador mostra onde, nada é enviado e o rascunho segue como está.
-    if (lockedTo && form instanceof HTMLFormElement && form.reportValidity()) {
-      pending.current = lockedTo;
-      form.requestSubmit();
+    if (target) {
+      // Marcado antes do envio: a resposta do salvamento é que libera a abertura.
+      pending.current = target;
+      if (!submitEncounterForm()) {
+        pending.current = null;
+      }
     }
   }
 

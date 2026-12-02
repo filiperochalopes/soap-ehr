@@ -3,6 +3,8 @@
  * há alterações não salvas e ler com segurança um rascunho guardado no navegador.
  */
 
+import { toDateInputValue } from "~/lib/utils";
+
 export type PairItem = { left: string; right: string };
 export type ContactItem = { name: string; relationship: string };
 
@@ -18,6 +20,27 @@ export type PatientEditableValues = {
 };
 
 export type PatientFormValues = PatientEditableValues & { active: boolean };
+
+/** Os valores do formulário de cadastro a partir do registro do paciente (a janela de detalhes e a página de edição). */
+export function toPatientEditableValues(patient: {
+  birthDate: Date | null;
+  contacts: Array<{ name: string; relationship: string }>;
+  gender: string;
+  identifier: Array<{ system: string; value: string }>;
+  isDraft: boolean;
+  name: string;
+  telecom: Array<{ system: string; value: string }>;
+}): PatientEditableValues {
+  return {
+    birthDate: toDateInputValue(patient.birthDate),
+    contacts: patient.contacts.map((contact) => ({ name: contact.name, relationship: contact.relationship })),
+    gender: patient.gender.toLowerCase(),
+    identifiers: patient.identifier.map((identifier) => ({ left: identifier.system, right: identifier.value })),
+    isDraft: patient.isDraft,
+    name: patient.name,
+    telecom: patient.telecom.map((contactPoint) => ({ left: contactPoint.system, right: contactPoint.value })),
+  };
+}
 
 function text(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value : "";
