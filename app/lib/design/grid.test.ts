@@ -11,6 +11,11 @@ import { findOffGridClasses } from "./grid";
  */
 const NEW_LAYOUT_FILES: string[] = [
   "app/components/app-shell.tsx",
+  "app/components/attachments/AttachmentsCard.tsx",
+  "app/components/clinical-summary.tsx",
+  "app/components/soap-plugins/CalcMcpCard.tsx",
+  "app/components/soap-plugins/PluginCard.tsx",
+  "app/components/soap-plugins/SegmentedControl.tsx",
   "app/components/ui/icons.tsx",
   "app/components/ui/logo.tsx",
   "app/components/windows/agenda-window.tsx",

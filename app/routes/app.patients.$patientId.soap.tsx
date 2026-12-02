@@ -1189,6 +1189,8 @@ export default function SoapRoute() {
     setPluginsTab("plugins");
     setPanelOpen(true);
     window.setTimeout(() => {
+      // A seção Anexos vem recolhida: abre antes de rolar até ela.
+      document.querySelector("#plugin-attachments details")?.setAttribute("open", "");
       document.getElementById("plugin-attachments")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   }

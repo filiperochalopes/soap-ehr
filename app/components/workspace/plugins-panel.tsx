@@ -69,7 +69,7 @@ export function PluginsPanel(props: {
       <div hidden={props.tab !== "history"} role="tabpanel">
         {props.history}
       </div>
-      <div className="space-y-4 pt-4" hidden={props.tab !== "plugins"} role="tabpanel">
+      <div className="pt-4" hidden={props.tab !== "plugins"} role="tabpanel">
         {props.plugins}
       </div>
     </aside>

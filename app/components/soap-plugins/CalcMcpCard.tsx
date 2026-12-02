@@ -127,16 +127,16 @@ function ToolSubcard(props: {
   }
 
   return (
-    <div className="rounded-2xl border border-[color:var(--panel-border)] bg-white/30 dark:bg-slate-900/30">
+    <div className="rounded border border-term-line">
       {/* Compact header row */}
-      <div className="flex items-center gap-3 px-4 py-3">
-        <span className="flex-1 text-sm font-medium" title={props.tool.description}>
+      <div className="flex items-center gap-2 px-2 py-2">
+        <span className="min-w-0 flex-1 text-sm font-medium" title={props.tool.description}>
           {props.tool.title}
         </span>
 
         {hasResult && (
           <button
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-[color:var(--panel-border)] text-[color:var(--muted)] transition hover:opacity-70"
+            className="grid size-8 place-items-center rounded border border-term-line text-term-muted transition hover:border-term-accent"
             onClick={() => setOpen((v) => !v)}
             title={open ? "Recolher resultado" : "Expandir resultado"}
             type="button"
@@ -152,7 +152,7 @@ function ToolSubcard(props: {
         )}
 
         <button
-          className="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40 dark:text-emerald-300"
+          className="grid size-8 place-items-center rounded border border-term-line text-term-accent transition hover:border-term-accent disabled:cursor-not-allowed disabled:opacity-40"
           disabled={isRunning}
           onClick={handleRun}
           title={`Executar ${props.tool.title}`}
@@ -171,9 +171,9 @@ function ToolSubcard(props: {
 
       {/* Collapsible result */}
       {open && hasResult && (
-        <div className="border-t border-[color:var(--panel-border)] px-4 pb-4 pt-3">
+        <div className="border-t border-term-line px-2 pb-2 pt-2">
           {error ? (
-            <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm">
+            <p className="rounded border border-term-danger/40 px-2 py-2 text-sm text-term-danger" role="alert">
               {error}
             </p>
           ) : null}
@@ -183,7 +183,7 @@ function ToolSubcard(props: {
               {toolResults ? (
                 <button
                   aria-label="Ver JSON de debug"
-                  className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                  className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded border border-term-line bg-term-panel text-term-accent transition hover:border-term-accent"
                   onClick={() => setDebugOpen(true)}
                   title="Ver JSON de debug"
                   type="button"
@@ -191,7 +191,7 @@ function ToolSubcard(props: {
                   <CurlyBracesIcon />
                 </button>
               ) : null}
-              <div className="mcp-result rounded-xl border border-emerald-500/15 bg-white/45 p-4 dark:bg-slate-950/30">
+              <div className="mcp-result rounded border border-term-line p-4">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{narrative}</ReactMarkdown>
               </div>
             </div>
@@ -201,14 +201,14 @@ function ToolSubcard(props: {
             <div className="relative">
               <button
                 aria-label="Ver JSON de debug"
-                className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded border border-term-line bg-term-panel text-term-accent transition hover:border-term-accent"
                 onClick={() => setDebugOpen(true)}
                 title="Ver JSON de debug"
                 type="button"
               >
                 <CurlyBracesIcon />
               </button>
-              <p className="rounded-xl border border-emerald-500/15 bg-white/45 p-4 pr-12 text-sm dark:bg-slate-950/30">
+              <p className="rounded border border-term-line p-4 pr-12 text-sm">
                 Resultado calculado. Abra o JSON de debug para ver o retorno bruto da tool.
               </p>
             </div>
@@ -272,16 +272,14 @@ export function CalcMcpCard(props: SoapPluginCardProps) {
   return (
     <PluginCard
       description="Executa calculadoras médicas usando dados clínicos anonimizados do SOAP."
-      label="SOAP Plugin"
       title="Calculadoras (MCP)"
-      tone="emerald"
     >
       {!ageReady ? (
-        <p className="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm">
+        <p className="rounded border border-term-warn/40 px-4 py-2 text-sm text-term-warn">
           Idade indisponível. Cadastre a data de nascimento para calcular scores.
         </p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* Scope toggle */}
           <div>
             <p className="field-label">Escopo dos dados</p>
@@ -295,7 +293,6 @@ export function CalcMcpCard(props: SoapPluginCardProps) {
                   value: "current_history",
                 },
               ]}
-              tone="emerald"
               value={scope}
             />
           </div>
@@ -305,16 +302,16 @@ export function CalcMcpCard(props: SoapPluginCardProps) {
             <div className="space-y-2">
               {[1, 2].map((i) => (
                 <div
-                  className="h-12 animate-pulse rounded-2xl border border-[color:var(--panel-border)] bg-white/20"
+                  className="h-12 animate-pulse rounded border border-term-line bg-term-raised"
                   key={i}
                 />
               ))}
             </div>
           ) : toolsError ? (
-            <div className="space-y-2 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm">
+            <div className="space-y-2 rounded border border-term-danger/40 px-4 py-2 text-sm" role="alert">
               <p>Não foi possível carregar as calculadoras.</p>
               <button
-                className="button-secondary px-3 py-1 text-xs"
+                className="button-secondary h-8 px-2 text-xs"
                 onClick={() => void loadTools()}
                 type="button"
               >
@@ -322,7 +319,7 @@ export function CalcMcpCard(props: SoapPluginCardProps) {
               </button>
             </div>
           ) : tools.length === 0 ? (
-            <p className="text-sm text-[color:var(--muted)]">
+            <p className="text-sm text-term-muted">
               Nenhuma calculadora disponível no servidor MCP.
             </p>
           ) : (

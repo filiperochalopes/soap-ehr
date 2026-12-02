@@ -89,13 +89,6 @@
     @apply rounded;
   }
 
-  /* Destaques antigos (resumo IA): sem gradiente, só a borda em acento. */
-  .panel-spotlight,
-  .panel-spotlight-emerald {
-    background: var(--panel);
-    border-color: var(--accent);
-  }
-
   .summary-shimmer {
     background: linear-gradient(
       90deg,
@@ -105,22 +98,6 @@
     );
     background-size: 220% 100%;
     animation: summary-shimmer 1.35s linear infinite;
-  }
-
-  .summary-details > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .summary-details > summary {
-    outline: none;
-  }
-
-  .summary-toggle-icon {
-    transition: transform 160ms ease;
-  }
-
-  .summary-details:not([open]) .summary-toggle-icon {
-    transform: rotate(180deg);
   }
 
   .button-primary {

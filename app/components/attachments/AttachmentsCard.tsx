@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigation } from "react-router";
 
+import { PluginCard } from "~/components/soap-plugins/PluginCard";
 import { attachmentPlugins } from "~/lib/attachment-plugins/registry";
 import type {
   AttachmentPluginExecutionSummary,
@@ -65,8 +66,8 @@ function AttachmentRow(props: {
   plugins: AvailableAttachmentPlugin[];
 }) {
   return (
-    <div className="space-y-3 rounded-2xl border border-[color:var(--panel-border)] bg-white/30 px-3 py-3 text-sm dark:bg-slate-900/30">
-      <div className="flex items-center gap-3">
+    <div className="space-y-2 rounded border border-term-line p-2 text-sm">
+      <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <a
             className="block truncate font-medium hover:underline"
@@ -76,20 +77,20 @@ function AttachmentRow(props: {
           >
             {props.attachment.fileName}
           </a>
-          <p className="text-xs text-[color:var(--muted)]">
+          <p className="text-xs text-term-muted">
             {formatBytes(props.attachment.byteSize)} · {props.attachment.contentType}
           </p>
         </div>
         {props.canDelete ? (
           <button
-            className="rounded-full border border-red-500/20 px-3 py-1 text-xs text-red-700 transition hover:bg-red-500/10 dark:text-red-300"
+            className="h-8 rounded border border-term-danger/40 px-2 text-xs text-term-danger transition hover:bg-term-raised"
             type="button"
             onClick={() => props.onDelete?.(props.attachment.id)}
           >
             Remover
           </button>
         ) : (
-          <span className="rounded-full border border-[color:var(--panel-border)] px-2 py-1 text-xs text-[color:var(--muted)]">
+          <span className="rounded border border-term-line px-2 font-mono text-xs text-term-muted">
             {props.attachment.noteKind === "soap" ? "SOAP" : "Nota"}
           </span>
         )}
@@ -259,19 +260,12 @@ export function AttachmentsCard(props: AttachmentsCardProps) {
   }
 
   return (
-    <section className="panel space-y-6 p-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-violet-700 dark:text-violet-200">
-          Core
-        </p>
-        <h3 className="mt-2 text-2xl font-semibold">Anexos</h3>
-        <p className="mt-2 max-w-3xl text-sm text-[color:var(--muted)]">
-          Anexa arquivos ao rascunho atual e vincula ao atendimento quando a nota for
-          salva.
-        </p>
-      </header>
-
-      <form className="space-y-3" onSubmit={handleUploadSubmit}>
+    <PluginCard
+      badge={data ? String(data.draft.length + data.attached.length) : undefined}
+      description="Anexa arquivos ao rascunho atual e vincula ao atendimento quando a nota for salva."
+      title="Anexos"
+    >
+      <form className="space-y-2" onSubmit={handleUploadSubmit}>
         <input name="intent" type="hidden" value="upload" />
         <input name="draftKey" type="hidden" value={props.draftStorageKey} />
         <input name="noteType" type="hidden" value={props.noteType} />
@@ -290,8 +284,8 @@ export function AttachmentsCard(props: AttachmentsCardProps) {
             }
           />
         </label>
-        <div className="flex items-center justify-between gap-3">
-          <span className="truncate text-xs text-[color:var(--muted)]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-xs text-term-muted">
             {selectedFile || "PDF, imagem ou texto até 100 MB"}
           </span>
           <button
@@ -305,10 +299,10 @@ export function AttachmentsCard(props: AttachmentsCardProps) {
       </form>
 
       {error ? (
-        <div className="space-y-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm">
+        <div className="space-y-2 rounded border border-term-danger/40 px-2 py-2 text-sm" role="alert">
           <p>{error}</p>
           <button
-            className="button-secondary px-3 py-1 text-xs"
+            className="button-secondary h-8 px-2 text-xs"
             onClick={() => void refreshAttachments()}
             type="button"
           >
@@ -332,7 +326,7 @@ export function AttachmentsCard(props: AttachmentsCardProps) {
             />
           ))
         ) : (
-          <p className="text-sm text-[color:var(--muted)]">
+          <p className="text-sm text-term-muted">
             Nenhum anexo no rascunho.
           </p>
         )}
@@ -351,11 +345,11 @@ export function AttachmentsCard(props: AttachmentsCardProps) {
             />
           ))
         ) : (
-          <p className="text-sm text-[color:var(--muted)]">
+          <p className="text-sm text-term-muted">
             Nenhum anexo salvo.
           </p>
         )}
       </div>
-    </section>
+    </PluginCard>
   );
 }
