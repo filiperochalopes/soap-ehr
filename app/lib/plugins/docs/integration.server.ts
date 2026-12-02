@@ -98,7 +98,15 @@ function parseDocsCredential(raw: string | null): DocsCredential | null {
 }
 
 async function getCredential(userId: number) {
-  return parseDocsCredential(await getPluginCredential(userId, PLUGIN_ID));
+  try {
+    return parseDocsCredential(await getPluginCredential(userId, PLUGIN_ID));
+  } catch (error) {
+    // Credencial que não abre mais (chave de criptografia trocada ou valor danificado): vale como
+    // "não configurada" para que o prontuário e as Configurações carreguem e o médico cadastre a
+    // chave de novo. Nunca registra o conteúdo, só o motivo.
+    console.error("Credencial do Docs ilegível; cadastre a API key de novo em Configurações.", error instanceof Error ? error.message : "erro desconhecido");
+    return null;
+  }
 }
 
 function webhookSigningKey() {
