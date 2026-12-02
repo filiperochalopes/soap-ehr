@@ -2,6 +2,7 @@ import { HumanMessage, SystemMessage, isToolMessage } from "@langchain/core/mess
 import { MultiServerMCPClient } from "@langchain/mcp-adapters";
 import { createReactAgent } from "@langchain/langgraph/prebuilt";
 
+import { getCalcMcpUrl } from "~/lib/ai/calc-mcp-url.server";
 import { getDefaultChatModel } from "~/lib/ai/provider.server";
 
 export type ToolCallResult = {
@@ -172,11 +173,9 @@ export async function runSingleToolAgent(input: {
     throw new Error("LLM não configurado (LLM_TOKEN ausente)");
   }
 
-  const mcpUrl = process.env.MCP_CALC_URL?.trim() || "http://beta.calc.filipelopes.med.br/mcp";
-
   const client = new MultiServerMCPClient({
     mcpServers: {
-      calc: { transport: "http", url: mcpUrl },
+      calc: { transport: "http", url: getCalcMcpUrl() },
     },
   });
 

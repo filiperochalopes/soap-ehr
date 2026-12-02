@@ -78,7 +78,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-20250514}
       LLM_TOKEN: ${LLM_TOKEN:-}
-      MCP_CALC_URL: ${MCP_CALC_URL:-http://beta.calc.filipelopes.med.br/mcp}
+      MCP_CALC_URL: ${MCP_CALC_URL:-https://calc.filipelopes.med.br/mcp}
       MEUEXAME_API_BASE_URL: ${MEUEXAME_API_BASE_URL:-}
       DOCS_APP_BASE_URL: ${DOCS_APP_BASE_URL:-}
       DOCS_WEBHOOK_BASE_URL: ${DOCS_WEBHOOK_BASE_URL:-}

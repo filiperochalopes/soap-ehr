@@ -1,3 +1,4 @@
+import { getCalcMcpUrl } from "~/lib/ai/calc-mcp-url.server";
 import { requireUserSession } from "~/lib/auth.server";
 
 export type CalcMcpTool = {
@@ -19,9 +20,7 @@ type McpToolsListResponse = {
 export async function loader({ request }: { request: Request }) {
   await requireUserSession(request);
 
-  const mcpUrl = process.env.MCP_CALC_URL?.trim() || "http://beta.calc.filipelopes.med.br/mcp";
-
-  const res = await fetch(mcpUrl, {
+  const res = await fetch(getCalcMcpUrl(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
