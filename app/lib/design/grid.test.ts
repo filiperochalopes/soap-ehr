@@ -16,6 +16,7 @@ const NEW_LAYOUT_FILES: string[] = [
   "app/components/windows/agenda-window.tsx",
   "app/components/windows/draft-guard.tsx",
   "app/components/windows/patient-details-window.tsx",
+  "app/components/windows/preview-window.tsx",
   "app/components/windows/search-window.tsx",
   "app/components/windows/window-frame.tsx",
   "app/components/windows/window-host.tsx",

@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Form } from "react-router";
+import { Form, useNavigation } from "react-router";
 
 import { ENCOUNTER_FORM_ID } from "~/components/windows/draft-guard";
+import { canSaveFrom, isSaveShortcut } from "~/lib/windows/save-shortcut";
 import { cn } from "~/lib/utils";
 
 /**
@@ -18,6 +19,26 @@ export function FormFrame(props: {
   tabs: ReactNode;
 }) {
   const { t } = useTranslation();
+  const navigation = useNavigation();
+  const sending = useRef(false);
+  sending.current = navigation.state !== "idle";
+
+  // ⌘↵ / Ctrl+↵ salva o atendimento, com a mesma validação do botão e sem enviar duas vezes.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSaveShortcut(event) || event.defaultPrevented || !canSaveFrom(event.target as Element | null)) {
+        return;
+      }
+
+      event.preventDefault();
+      const form = document.getElementById(ENCOUNTER_FORM_ID);
+      if (!sending.current && form instanceof HTMLFormElement && form.reportValidity()) {
+        form.requestSubmit();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <section className="flex min-h-0 flex-col border-r border-term-line max-lg:border-r-0">

@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 
 import { AgendaWindowContent } from "~/components/windows/agenda-window";
+import { PreviewWindowContent } from "~/components/windows/preview-window";
 import { PatientDetailsContent } from "~/components/windows/patient-details-window";
 import { SearchWindowContent } from "~/components/windows/search-window";
 import { WindowFrame } from "~/components/windows/window-frame";
 import { useWindows } from "~/components/windows/window-provider";
-import { AGENDA_WINDOW_ID, parsePatientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { AGENDA_WINDOW_ID, PREVIEW_WINDOW_ID, parsePatientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 
 /**
  * Desenha as janelas abertas. Cada tipo de janela é reconhecido pelo id; as demais (detalhes,
@@ -30,6 +31,14 @@ export function WindowHost(props: { blurPatientPersonalData: boolean; today: str
           return (
             <WindowFrame entry={entry} key={entry.id} title={t("agenda.title")} width={1040}>
               <AgendaWindowContent blur={props.blurPatientPersonalData} today={props.today} />
+            </WindowFrame>
+          );
+        }
+
+        if (entry.id === PREVIEW_WINDOW_ID) {
+          return (
+            <WindowFrame entry={entry} key={entry.id} title={t("preview.title")} width={720}>
+              <PreviewWindowContent blur={props.blurPatientPersonalData} />
             </WindowFrame>
           );
         }

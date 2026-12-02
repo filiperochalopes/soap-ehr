@@ -21,11 +21,13 @@ import { FormFrame, FormTab, NoteSection } from "~/components/workspace/form-fra
 import { HistoryPanel } from "~/components/workspace/history-panel";
 import { PatientBar } from "~/components/workspace/patient-bar";
 import { PluginBoundary } from "~/components/workspace/plugin-boundary";
+import { PreviewButton } from "~/components/windows/preview-window";
 import { PluginsPanel, type PluginsTab } from "~/components/workspace/plugins-panel";
 import { useToast } from "~/components/toast";
 import { requireUserSession } from "~/lib/auth.server";
 import { formatEncounterDay } from "~/lib/encounter-date";
 import { useBeforeUnloadWarning } from "~/lib/use-before-unload-warning";
+import { narrativePreviewParts, previewStore, soapPreviewParts } from "~/lib/windows/preview";
 import {
   clearEncryptedDraft,
   loadEncryptedDraft,
@@ -470,6 +472,20 @@ function SoapNoteForm(props: {
   useBeforeUnloadWarning(hasUnsavedChanges);
   useReportLiveDraft(hasUnsavedChanges);
 
+  // A janela "Pré-visualizar" lê daqui o que está sendo escrito.
+  useEffect(() => {
+    previewStore.patch({
+      encounteredAt: formState.encounteredAt,
+      kind: "soap",
+      parts: soapPreviewParts(formState, {
+        assessment: t("history.sectionA"),
+        objective: t("history.sectionO"),
+        plan: t("history.sectionP"),
+        subjective: t("history.sectionS"),
+      }),
+    });
+  }, [formState, t]);
+
   useEffect(() => {
     if (!docsSuggestion && props.initialDocsSuggestions[0]) {
       setDocsSuggestion(props.initialDocsSuggestions[0]);
@@ -588,6 +604,7 @@ function SoapNoteForm(props: {
             <Icon className="size-5" name="clip" />
             {t("soapForm.attach")}
           </button>
+          <PreviewButton />
           <DocsDocumentLauncher
             docsIntegration={props.docsIntegration}
             patientBirthDate={props.patientBirthDate}
@@ -595,6 +612,7 @@ function SoapNoteForm(props: {
           />
           <button
             className="ml-auto flex h-10 items-center gap-2 rounded bg-term-accent px-6 font-medium text-term-accent-ink hover:brightness-110"
+            title={t("soapForm.saveShortcut")}
             type="submit"
           >
             {t("soapForm.save")}
@@ -777,6 +795,14 @@ function NarrativeNoteForm(props: {
   useBeforeUnloadWarning(hasUnsavedChanges);
   useReportLiveDraft(hasUnsavedChanges);
 
+  useEffect(() => {
+    previewStore.patch({
+      encounteredAt: formState.encounteredAt,
+      kind: "narrative",
+      parts: narrativePreviewParts(formState, { body: t("soapForm.narrativeSection"), title: t("soapForm.noteTitle") }),
+    });
+  }, [formState, t]);
+
   return (
     <FormFrame
       actions={
@@ -789,8 +815,10 @@ function NarrativeNoteForm(props: {
             <Icon className="size-5" name="clip" />
             {t("soapForm.attach")}
           </button>
+          <PreviewButton />
           <button
             className="ml-auto flex h-10 items-center gap-2 rounded bg-term-accent px-6 font-medium text-term-accent-ink hover:brightness-110"
+            title={t("soapForm.saveShortcut")}
             type="submit"
           >
             {t("soapForm.saveNarrative")}
@@ -1106,6 +1134,12 @@ export default function SoapRoute() {
   const { t } = useTranslation();
   const { cancelPendingOpen, consumePendingOpen } = useDraftGuard();
   useCurrentPatientRecord(patient.id);
+
+  const patientLabel = [patient.name, patientAge].filter(Boolean).join(" · ");
+  useEffect(() => {
+    previewStore.patch({ patientLabel });
+    return () => previewStore.clear();
+  }, [patient.id, patientLabel]);
 
   const draftStorageKey = linkedAppointment
     ? `patient:${patient.id}:appointment:${linkedAppointment.id}:draft:soap`
