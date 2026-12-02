@@ -279,10 +279,10 @@ The import pipeline also persists cache and manual review state in `import/cache
 Implemented MVP screens:
 
 - token login
-- patient list with search
-- patient create/edit
-- agenda based on `Appointment`, with attendance entry into SOAP registration
-- clinical registration page with SOAP and narrative note forms plus collapsed previous-records section
+- a single-screen workspace: the clinical record (SOAP and narrative note forms, history and plugins) stays in the background, and everything else opens in floating windows over it
+- patient search window (⌘K), by name, CPF or birth date
+- patient window: create, edit, activate/inactivate and merge duplicates
+- agenda window based on `Appointment` (create, edit, cancel), with attendance entry into SOAP registration
 
 Implemented API surface:
 
