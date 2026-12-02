@@ -31,6 +31,7 @@ export default [
   layout("routes/app.tsx", [
     route("patients", "routes/app.patients.tsx"),
     route("patients/new", "routes/app.patients.new.tsx"),
+    route("patients/search", "routes/app.patients.search.ts"),
     route("patients/:patientId/edit", "routes/app.patients.$patientId.edit.tsx"),
     route("patients/:patientId/soap", "routes/app.patients.$patientId.soap.tsx"),
     route("patients/:patientId/docs", "routes/app.patients.$patientId.docs.ts"),

@@ -1,5 +1,6 @@
 const ptBR = {
   appShell: {
+    searchShortcut: "Buscar paciente (⌘K)",
     footerDocs: "Docs",
     footerGithub: "Github",
     hidePersonalData: "Ocultar dados pessoais do paciente",
@@ -38,6 +39,25 @@ const ptBR = {
     sectionP: "Plano",
     sectionS: "Subjetivo",
     title: "Histórico do paciente",
+  },
+  search: {
+    countMany: "{{count}} pacientes",
+    countOne: "1 paciente",
+    details: "Detalhes",
+    hints: "↑ ↓ escolhem · ↵ abre o prontuário · esc fecha",
+    label: "Buscar paciente",
+    newPatient: "Novo paciente",
+    none: "Nenhum paciente encontrado.",
+    noBirthDate: "Nascimento pendente",
+    openRecord: "Abrir prontuário",
+    pending: "Cadastro pendente",
+    placeholder: "Nome, CPF ou data de nascimento",
+    results: "Resultados da busca",
+    title: "Buscar paciente",
+  },
+  windows: {
+    close: "Fechar janela",
+    move: "Mover janela",
   },
   login: {
     accessToken: "Token de acesso",

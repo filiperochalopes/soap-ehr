@@ -5,12 +5,16 @@ import { Form, Link, NavLink, Outlet, useFetcher, useLoaderData, useMatches } fr
 import { Icon } from "~/components/ui/icons";
 import { Logo } from "~/components/ui/logo";
 import { ToastProvider } from "~/components/toast";
+import { SEARCH_WINDOW_ID } from "~/components/windows/search-window";
+import { WindowHost } from "~/components/windows/window-host";
+import { WindowProvider, useWindows } from "~/components/windows/window-provider";
 import { APP_VERSION } from "~/lib/app-version";
 import { cn } from "~/lib/utils";
 
 type LoaderData = {
   patientPersonalDataPrivacy: {
     enabled: boolean;
+    shouldBlur: boolean;
     visible: boolean;
   };
   user: {
@@ -20,10 +24,23 @@ type LoaderData = {
   };
 };
 
-const links = [
-  { icon: "user", labelKey: "appShell.navPatients", to: "/patients" },
-  { icon: "calendar", labelKey: "appShell.navAgenda", to: "/agenda" },
-] as const;
+const links = [{ icon: "calendar", labelKey: "appShell.navAgenda", to: "/agenda" }] as const;
+
+/** ⌘K (ou Ctrl+K) abre a busca de pacientes de qualquer tela. */
+function useSearchShortcut() {
+  const { open } = useWindows();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open(SEARCH_WINDOW_ID);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+}
 
 /** Estado da conexão do navegador, para o rodapé. Começa "conectado" para não piscar no servidor. */
 function useOnline() {
@@ -136,10 +153,22 @@ function UserMenu({ user }: { user: LoaderData["user"] }) {
 }
 
 export function AppShell() {
+  return (
+    <ToastProvider>
+      <WindowProvider>
+        <ShellBody />
+      </WindowProvider>
+    </ToastProvider>
+  );
+}
+
+function ShellBody() {
   const { t } = useTranslation();
+  const { open } = useWindows();
   const { patientPersonalDataPrivacy, user } = useLoaderData() as LoaderData;
   const privacyFetcher = useFetcher();
   const online = useOnline();
+  useSearchShortcut();
   const matches = useMatches();
   // Uma rota "workspace" (o prontuário) ocupa a tela toda; as demais rolam dentro de um contêiner.
   const workspace = matches.some((match) => (match.handle as { workspace?: boolean } | undefined)?.workspace);
@@ -148,7 +177,7 @@ export function AppShell() {
     : t("appShell.showPersonalData");
 
   return (
-    <ToastProvider>
+    <>
       <div className="grid h-screen grid-rows-[56px_minmax(0,1fr)_48px] bg-term-bg text-term-ink">
         <header className="flex items-center border-b border-term-line px-8 max-md:px-4">
           <Link className="flex items-center gap-2 text-lg" to="/patients">
@@ -159,6 +188,15 @@ export function AppShell() {
           </Link>
           <span className="mx-6 h-6 w-px bg-term-line max-md:mx-4" />
           <nav className="flex items-center gap-2">
+            <button
+              className="flex h-10 items-center gap-2 rounded px-4 hover:bg-term-raised max-md:px-2"
+              onClick={() => open(SEARCH_WINDOW_ID)}
+              title={t("appShell.searchShortcut")}
+              type="button"
+            >
+              <Icon className="size-5" name="user" />
+              <span className="max-md:hidden">{t("appShell.navPatients")}</span>
+            </button>
             {links.map((link) => (
               <NavLink
                 key={link.to}
@@ -213,6 +251,7 @@ export function AppShell() {
           </span>
         </footer>
       </div>
-    </ToastProvider>
+      <WindowHost blurPatientPersonalData={patientPersonalDataPrivacy.shouldBlur} />
+    </>
   );
 }
