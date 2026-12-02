@@ -33,6 +33,7 @@ export default [
     route("patients/new", "routes/app.patients.new.tsx"),
     route("patients/search", "routes/app.patients.search.ts"),
     route("patients/:patientId/edit", "routes/app.patients.$patientId.edit.tsx"),
+    route("patients/:patientId/details", "routes/app.patients.$patientId.details.ts"),
     route("patients/:patientId/soap", "routes/app.patients.$patientId.soap.tsx"),
     route("patients/:patientId/docs", "routes/app.patients.$patientId.docs.ts"),
     route("patients/:patientId/docs/events", "routes/app.patients.$patientId.docs-events.ts"),

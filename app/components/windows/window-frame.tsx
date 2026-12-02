@@ -34,7 +34,7 @@ export function WindowFrame(props: {
   width: number;
 }) {
   const { t } = useTranslation();
-  const { close, focus, move } = useWindows();
+  const { focus, move, requestClose } = useWindows();
   const frameRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const { id, x, y } = props.entry;
@@ -98,7 +98,7 @@ export function WindowFrame(props: {
         <button
           aria-label={t("windows.close")}
           className="grid size-8 place-items-center rounded text-term-muted hover:bg-term-raised hover:text-term-ink"
-          onClick={() => close(id)}
+          onClick={() => requestClose(id)}
           title={`${t("windows.close")} (Esc)`}
           type="button"
         >

@@ -25,6 +25,7 @@ import { PluginsPanel, type PluginsTab } from "~/components/workspace/plugins-pa
 import { useToast } from "~/components/toast";
 import { requireUserSession } from "~/lib/auth.server";
 import { formatEncounterDay } from "~/lib/encounter-date";
+import { useBeforeUnloadWarning } from "~/lib/use-before-unload-warning";
 import {
   clearEncryptedDraft,
   loadEncryptedDraft,
@@ -98,22 +99,6 @@ function parseOptionalPositiveInt(value: FormDataEntryValue | string | null) {
 
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function useBeforeUnloadWarning(when: boolean) {
-  useEffect(() => {
-    if (!when) {
-      return;
-    }
-
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [when]);
 }
 
 function getErrorMessage(error: unknown) {
@@ -402,9 +387,10 @@ function SoapNoteForm(props: {
   const storageKey = props.linkedAppointment
     ? `patient:${props.patientId}:appointment:${props.linkedAppointment.id}:draft:soap`
     : `patient:${props.patientId}:draft:soap`;
+  const baselineRef = useRef(props.defaultEncounteredAt);
   const emptyState: SoapDraftState = {
     assessment: "",
-    encounteredAt: props.defaultEncounteredAt,
+    encounteredAt: baselineRef.current,
     objective: "",
     plan: "",
     subjective: "",
@@ -421,10 +407,15 @@ function SoapNoteForm(props: {
     let cancelled = false;
     setDraftRestored(false);
     draftHadContentRef.current = false;
+    // A data de referência é a do momento em que o rascunho é carregado ou reiniciado. Recalculá-la
+    // a cada revalidação da tela (por exemplo ao salvar o cadastro numa janela) faria um formulário
+    // vazio parecer um rascunho, e a trava de rascunho abriria sem texto nenhum.
+    baselineRef.current = props.defaultEncounteredAt;
+    const empty = { ...emptyState, encounteredAt: props.defaultEncounteredAt };
 
     if (props.resetDraft) {
       clearEncryptedDraft(storageKey);
-      setFormState(emptyState);
+      setFormState(empty);
       // O salvamento já marcou como consumidas as sugestões do Docs pendentes; sem isto o box ficava
       // na tela e inseria, no atendimento seguinte, um texto que pertencia ao que acabou de ser salvo.
       setDocsSuggestion(null);
@@ -438,7 +429,7 @@ function SoapNoteForm(props: {
         (await migratePlainSessionDraft<SoapDraftState>(storageKey));
 
       if (!cancelled) {
-        setFormState(restored ? { ...emptyState, ...restored } : emptyState);
+        setFormState(restored ? { ...empty, ...restored } : empty);
         setDraftRestored(true);
       }
     }
@@ -451,7 +442,7 @@ function SoapNoteForm(props: {
 
   const hasUnsavedChanges =
     formState.assessment.trim().length > 0 ||
-    formState.encounteredAt !== props.defaultEncounteredAt ||
+    formState.encounteredAt !== baselineRef.current ||
     formState.objective.trim().length > 0 ||
     formState.plan.trim().length > 0 ||
     formState.subjective.trim().length > 0;
@@ -714,9 +705,10 @@ function NarrativeNoteForm(props: {
 }) {
   const { t } = useTranslation();
   const storageKey = `patient:${props.patientId}:draft:narrative`;
+  const baselineRef = useRef(props.defaultEncounteredAt);
   const emptyState: NarrativeDraftState = {
     body: "",
-    encounteredAt: props.defaultEncounteredAt,
+    encounteredAt: baselineRef.current,
     title: "",
   };
   const [formState, setFormState] = useState<NarrativeDraftState>(emptyState);
@@ -727,10 +719,15 @@ function NarrativeNoteForm(props: {
     let cancelled = false;
     setDraftRestored(false);
     draftHadContentRef.current = false;
+    // A data de referência é a do momento em que o rascunho é carregado ou reiniciado. Recalculá-la
+    // a cada revalidação da tela (por exemplo ao salvar o cadastro numa janela) faria um formulário
+    // vazio parecer um rascunho, e a trava de rascunho abriria sem texto nenhum.
+    baselineRef.current = props.defaultEncounteredAt;
+    const empty = { ...emptyState, encounteredAt: props.defaultEncounteredAt };
 
     if (props.resetDraft) {
       clearEncryptedDraft(storageKey);
-      setFormState(emptyState);
+      setFormState(empty);
       setDraftRestored(true);
       return;
     }
@@ -741,7 +738,7 @@ function NarrativeNoteForm(props: {
         (await migratePlainSessionDraft<NarrativeDraftState>(storageKey));
 
       if (!cancelled) {
-        setFormState(restored ? { ...emptyState, ...restored } : emptyState);
+        setFormState(restored ? { ...empty, ...restored } : empty);
         setDraftRestored(true);
       }
     }
@@ -754,7 +751,7 @@ function NarrativeNoteForm(props: {
 
   const hasUnsavedChanges =
     formState.body.trim().length > 0 ||
-    formState.encounteredAt !== props.defaultEncounteredAt ||
+    formState.encounteredAt !== baselineRef.current ||
     formState.title.trim().length > 0;
 
   // Persist only after the async restore settles, and clear only when the

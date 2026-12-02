@@ -9,6 +9,8 @@ import {
   focusWindow,
   moveWindow,
   openWindow,
+  parsePatientWindowId,
+  patientWindowId,
   type WindowEntry,
 } from "./window-state";
 
@@ -115,4 +117,17 @@ test("moving a window that does not exist changes nothing", () => {
   const windows = openWindow([], "a", { x: 10, y: 70 });
 
   assert.equal(moveWindow(windows, "zzz", { x: 1, y: 1 }, SIZE, AREA), windows);
+});
+
+test("each patient has its own details window id, and it reads back to the patient", () => {
+  assert.equal(patientWindowId(12), "patient:12");
+  assert.equal(parsePatientWindowId("patient:12"), 12);
+  assert.equal(parsePatientWindowId(patientWindowId(7)), 7);
+  assert.notEqual(patientWindowId(1), patientWindowId(2));
+});
+
+test("an id that is not a valid patient window gives null", () => {
+  for (const other of ["search", "patient:", "patient:0", "patient:-3", "patient:1.5", "patient:12x", "patient:abc", " patient:1", "Patient:1", "patient:1:2", "", "patient: 1", "patient:1 ", "patient:0x10", "patient:1e3", "patient:+5", "patient:99999999999999999999"]) {
+    assert.equal(parsePatientWindowId(other), null, other);
+  }
 });

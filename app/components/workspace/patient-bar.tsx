@@ -1,7 +1,8 @@
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 
+import { useWindows } from "~/components/windows/window-provider";
 import { cn } from "~/lib/utils";
+import { patientWindowId } from "~/lib/windows/window-state";
 
 const GENDER_KEYS: Record<string, string> = {
   female: "patientBar.genderFemale",
@@ -23,6 +24,7 @@ export function PatientBar(props: {
   sensitiveClassName?: string;
 }) {
   const { t } = useTranslation();
+  const { open } = useWindows();
   const genderKey = GENDER_KEYS[props.gender] ?? "patientBar.genderUnknown";
 
   return (
@@ -31,16 +33,17 @@ export function PatientBar(props: {
         {t("patientBar.patient")} / {String(props.patientId).padStart(4, "0")}
       </span>
       <span className="h-6 w-px bg-term-line max-sm:hidden" />
-      <Link
+      <button
         className={cn(
           "text-lg font-medium hover:underline hover:decoration-term-accent hover:underline-offset-4",
           props.sensitiveClassName,
         )}
+        onClick={() => open(patientWindowId(props.patientId))}
         title={t("patientBar.openRecord")}
-        to={`/patients/${props.patientId}/edit`}
+        type="button"
       >
         {props.patientName}
-      </Link>
+      </button>
       <span className="text-sm text-term-muted">
         {[props.age, t(genderKey)].filter(Boolean).join(" · ")}
       </span>

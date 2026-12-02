@@ -8,11 +8,11 @@ import {
 import { requireUserSession } from "~/lib/auth.server";
 import {
   mergePatientRecords,
-  PATIENT_DUPLICATE_IDENTITY_MESSAGE,
   savePatient,
   searchActivePatientIds,
   sortByIdOrder,
 } from "~/lib/patients.server";
+import { patientSaveErrorMessage } from "~/lib/patient-save-error";
 import { prisma } from "~/lib/prisma.server";
 import { getUiTimeZone } from "~/lib/settings.server";
 import { parsePatientForm } from "~/lib/validation/patients";
@@ -145,28 +145,13 @@ export async function action({
       throw error;
     }
 
-    if (error instanceof ZodError) {
-      return {
-        error: error.issues[0]?.message ?? "Invalid patient data.",
-      };
-    }
-
-    if (intent === "merge") {
+    if (intent === "merge" && !(error instanceof ZodError)) {
       return {
         mergeError: error instanceof Error ? error.message : "Could not merge the patient.",
       };
     }
 
-    const mergedPatientMessage = "Cannot update a merged patient. Use the surviving record.";
-
-    return {
-      error:
-        error instanceof Error &&
-        (error.message === mergedPatientMessage ||
-          error.message === PATIENT_DUPLICATE_IDENTITY_MESSAGE)
-          ? error.message
-          : "Could not update the patient. Check duplicated identifiers.",
-    };
+    return { error: patientSaveErrorMessage(error) };
   }
 }
 

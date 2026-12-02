@@ -7,7 +7,7 @@ import { useDraftGuard } from "~/components/windows/draft-guard";
 import { useWindows } from "~/components/windows/window-provider";
 import type { PatientSearchRow } from "~/lib/patient-search-view";
 import { moveSelection } from "~/lib/windows/list-selection";
-import { SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
+import { patientWindowId, SEARCH_WINDOW_ID } from "~/lib/windows/window-state";
 import { cn } from "~/lib/utils";
 
 type SearchResult = { patients: PatientSearchRow[]; total: number };
@@ -24,7 +24,7 @@ function formatBirthDate(value: string | null) {
  */
 export function SearchWindowContent(props: { blur: boolean }) {
   const { t } = useTranslation();
-  const { close } = useWindows();
+  const { close, open } = useWindows();
   const { openPatient } = useDraftGuard();
   const fetcher = useFetcher<SearchResult>();
   const [query, setQuery] = useState("");
@@ -128,13 +128,13 @@ export function SearchWindowContent(props: { blur: boolean }) {
                     {t("search.openRecord")}
                   </button>
                 ) : null}
-                <Link
+                <button
                   className="grid h-8 place-items-center rounded border border-term-line px-4 text-sm hover:border-term-accent"
-                  onClick={() => close(SEARCH_WINDOW_ID)}
-                  to={`/patients/${patient.id}/edit`}
+                  onClick={() => open(patientWindowId(patient.id))}
+                  type="button"
                 >
                   {t("search.details")}
-                </Link>
+                </button>
               </span>
             </li>
           );

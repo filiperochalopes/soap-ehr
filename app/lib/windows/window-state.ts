@@ -19,6 +19,21 @@ export type Area = { height: number; left: number; top: number; width: number };
 /** Id da janela "Buscar paciente" (a única aberta por atalho de teclado). */
 export const SEARCH_WINDOW_ID = "search";
 
+const PATIENT_WINDOW_PREFIX = "patient:";
+
+/** Id da janela de detalhes de um paciente; cada paciente tem a sua. */
+export function patientWindowId(patientId: number): string {
+  return `${PATIENT_WINDOW_PREFIX}${patientId}`;
+}
+
+/** O paciente de uma janela de detalhes, ou `null` se o id não é de uma. */
+export function parsePatientWindowId(windowId: string): number | null {
+  const digits = windowId.startsWith(PATIENT_WINDOW_PREFIX) ? windowId.slice(PATIENT_WINDOW_PREFIX.length) : "";
+  const patientId = /^\d+$/.test(digits) ? Number(digits) : 0;
+
+  return Number.isSafeInteger(patientId) && patientId > 0 ? patientId : null;
+}
+
 /** Deslocamento de cada janela nova em relação à anterior, em múltiplos da grade de 8 pontos. */
 export const CASCADE_STEP = 32;
 

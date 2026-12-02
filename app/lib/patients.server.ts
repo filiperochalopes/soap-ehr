@@ -3,6 +3,7 @@ import type { Patient, Prisma, PrismaClient } from "@prisma/client";
 import { writeAuditLog } from "~/lib/audit.server";
 import { env } from "~/lib/env.server";
 import { rankByName } from "~/lib/patient-name-match";
+import { PATIENT_DUPLICATE_IDENTITY_MESSAGE, PATIENT_MERGED_MESSAGE } from "~/lib/patient-save-error";
 import { prisma } from "~/lib/prisma.server";
 import type { PatientInput } from "~/lib/validation/patients";
 
@@ -15,8 +16,7 @@ type ImportedPatientMatch = Prisma.PatientGetPayload<{
   };
 }>;
 
-export const PATIENT_DUPLICATE_IDENTITY_MESSAGE =
-  "A patient with this name and birth date already exists.";
+export { PATIENT_DUPLICATE_IDENTITY_MESSAGE };
 
 function identifierDigits(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -239,7 +239,7 @@ async function patientImportWouldChange(
 
 function assertPatientCanBeEdited(patient: Pick<Patient, "active" | "mergedIntoPatientId">) {
   if (!patient.active && patient.mergedIntoPatientId) {
-    throw new Error("Cannot update a merged patient. Use the surviving record.");
+    throw new Error(PATIENT_MERGED_MESSAGE);
   }
 }
 

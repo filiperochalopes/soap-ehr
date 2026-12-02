@@ -1,7 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
-  closeTopWindow,
   closeWindow,
   focusWindow,
   moveWindow,
@@ -17,6 +16,10 @@ type WindowsApi = {
   focus: (id: string) => void;
   move: (id: string, to: Point, size: Size, area: Area) => void;
   open: (id: string, at?: Point) => void;
+  /** Fecha pelo caminho normal (X, Esc): uma janela com alterações pode recusar e perguntar antes. */
+  requestClose: (id: string) => void;
+  /** A janela registra se aceita fechar agora; `null` remove o registro. */
+  setCloseGuard: (id: string, canClose: (() => boolean) | null) => void;
   windows: WindowEntry[];
 };
 
@@ -28,6 +31,9 @@ const WindowsContext = createContext<WindowsApi | null>(null);
  */
 export function WindowProvider({ children }: { children: ReactNode }) {
   const [windows, setWindows] = useState<WindowEntry[]>([]);
+  const windowsRef = useRef(windows);
+  windowsRef.current = windows;
+  const guards = useRef(new Map<string, () => boolean>());
 
   const open = useCallback((id: string, at?: Point) => setWindows((current) => openWindow(current, id, at)), []);
   const close = useCallback((id: string) => setWindows((current) => closeWindow(current, id)), []);
@@ -38,7 +44,26 @@ export function WindowProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Esc fecha a janela da frente, uma por vez.
+  const setCloseGuard = useCallback((id: string, canClose: (() => boolean) | null) => {
+    if (canClose) {
+      guards.current.set(id, canClose);
+    } else {
+      guards.current.delete(id);
+    }
+  }, []);
+
+  const requestClose = useCallback(
+    (id: string) => {
+      if (guards.current.get(id)?.() === false) {
+        return;
+      }
+
+      close(id);
+    },
+    [close],
+  );
+
+  // Esc fecha a janela da frente, uma por vez (e respeita a janela que pede confirmação).
   const hasWindows = windows.length > 0;
   useEffect(() => {
     if (!hasWindows) {
@@ -46,15 +71,19 @@ export function WindowProvider({ children }: { children: ReactNode }) {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        setWindows(closeTopWindow);
+      const top = windowsRef.current[windowsRef.current.length - 1];
+      if (event.key === "Escape" && !event.defaultPrevented && top) {
+        requestClose(top.id);
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [hasWindows]);
+  }, [hasWindows, requestClose]);
 
-  const api = useMemo(() => ({ close, focus, move, open, windows }), [close, focus, move, open, windows]);
+  const api = useMemo(
+    () => ({ close, focus, move, open, requestClose, setCloseGuard, windows }),
+    [close, focus, move, open, requestClose, setCloseGuard, windows],
+  );
 
   return <WindowsContext.Provider value={api}>{children}</WindowsContext.Provider>;
 }
@@ -66,4 +95,16 @@ export function useWindows(): WindowsApi {
   }
 
   return api;
+}
+
+/** A janela `id` só aceita fechar quando `canClose()` devolve `true`; senão, ela mesma avisa e pergunta. */
+export function useCloseGuard(id: string, canClose: () => boolean) {
+  const { setCloseGuard } = useWindows();
+  const latest = useRef(canClose);
+  latest.current = canClose;
+
+  useEffect(() => {
+    setCloseGuard(id, () => latest.current());
+    return () => setCloseGuard(id, null);
+  }, [id, setCloseGuard]);
 }
