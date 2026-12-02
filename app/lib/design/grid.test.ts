@@ -31,6 +31,7 @@ const NEW_LAYOUT_FILES: string[] = [
   "app/components/workspace/patient-bar.tsx",
   "app/components/workspace/plugin-boundary.tsx",
   "app/components/workspace/plugins-panel.tsx",
+  "app/components/workspace/split-layout.tsx",
   "app/routes/login.tsx",
 ];
 

@@ -6,8 +6,8 @@ import type { ClinicalSummary } from "~/lib/clinical-summary.server";
 
 function SummarySection(props: { children: ReactNode; title: string }) {
   return (
-    <section className="rounded border border-term-line p-4">
-      <h4 className="field-label">{props.title}</h4>
+    <section>
+      <h4 className="field-label border-b border-term-line pb-1">{props.title}</h4>
       <div className="mt-2 text-sm leading-6">{props.children}</div>
     </section>
   );
@@ -35,7 +35,7 @@ export function ClinicalSummaryCard(props: {
           {t("clinicalSummary.empty")}
         </p>
       ) : props.isLoading ? (
-        <div className="rounded border border-term-line p-4">
+        <div>
           <div className="summary-shimmer h-4 w-48 max-w-full rounded" />
           <p className="mt-4 text-sm font-medium">
             {t("clinicalSummary.loading")}
@@ -57,7 +57,7 @@ export function ClinicalSummaryCard(props: {
               {props.summary.conditions.length ? (
                 props.summary.conditions.map((condition, index) => (
                   <article
-                    className="rounded border border-term-line bg-term-raised p-2"
+                    className="border-l-2 border-term-line pl-2"
                     key={`${condition.name}-${index}`}
                   >
                     <p className="font-semibold">{condition.name}</p>

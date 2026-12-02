@@ -23,6 +23,7 @@ import { PatientBar } from "~/components/workspace/patient-bar";
 import { PluginBoundary } from "~/components/workspace/plugin-boundary";
 import { PreviewButton } from "~/components/windows/preview-window";
 import { PluginsPanel, type PluginsTab } from "~/components/workspace/plugins-panel";
+import { SplitLayout } from "~/components/workspace/split-layout";
 import { useToast } from "~/components/toast";
 import { requireUserSession } from "~/lib/auth.server";
 import { formatEncounterDay } from "~/lib/encounter-date";
@@ -1285,17 +1286,19 @@ export default function SoapRoute() {
         patientName={patient.name}
         sensitiveClassName={sensitiveClassName}
       />
-      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_456px] max-lg:grid-cols-1">
-        {editorPanel}
-        <PluginsPanel
-          history={<HistoryPanel notes={previousNotes} timeZone={timeZone} />}
-          onClose={() => setPanelOpen(false)}
-          onTabChange={setPluginsTab}
-          open={panelOpen}
-          plugins={pluginsContent}
-          tab={pluginsTab}
-        />
-      </div>
+      <SplitLayout
+        left={editorPanel}
+        right={
+          <PluginsPanel
+            history={<HistoryPanel notes={previousNotes} timeZone={timeZone} />}
+            onClose={() => setPanelOpen(false)}
+            onTabChange={setPluginsTab}
+            open={panelOpen}
+            plugins={pluginsContent}
+            tab={pluginsTab}
+          />
+        }
+      />
       <button
         className="fixed bottom-16 right-4 z-20 flex h-12 items-center gap-2 rounded border border-term-line bg-term-panel px-4 shadow-2xl shadow-black/40 lg:hidden"
         onClick={() => setPanelOpen(true)}

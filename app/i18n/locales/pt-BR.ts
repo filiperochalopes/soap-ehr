@@ -40,6 +40,10 @@ const ptBR = {
     sectionS: "Subjetivo",
     title: "Histórico do paciente",
   },
+  split: {
+    resize: "Redimensionar a coluna de plugins",
+    resizeHint: "Arraste para redimensionar (← →, duplo clique volta ao padrão)",
+  },
   preview: {
     button: "Pré-visualizar",
     empty: "Nada escrito ainda.",
