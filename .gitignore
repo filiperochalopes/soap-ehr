@@ -24,3 +24,8 @@ import/*
 !import/tools/
 !import/tools/**
 .playwright-mcp/
+
+# Playwright
+e2e/.state.json
+test-results/
+playwright-report/
