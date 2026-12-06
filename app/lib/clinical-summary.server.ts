@@ -1,6 +1,8 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
 import { getDefaultChatModel } from "~/lib/ai/provider.server";
+import { scrubClinicalText } from "~/lib/privacy/scrub";
+import { formatPatientAge } from "~/lib/utils";
 
 export type ClinicalSummaryCondition = {
   context: string;
@@ -24,6 +26,7 @@ type SummarySoapNote = {
 
 type SummaryPatient = {
   birthDate: Date | null;
+  contactNames?: readonly string[];
   gender: string;
   name: string;
 };
@@ -116,14 +119,17 @@ export async function generateClinicalSummary(input: {
     return null;
   }
 
+  // Nothing that identifies the patient leaves the server: names in the free text are scrubbed and the model gets age and sex.
+  const names = { contactNames: input.patient.contactNames, patientName: input.patient.name };
+  const clean = (value: string | null) => cleanText(scrubClinicalText(value ?? "", names));
   const soapNotes = [...input.soapNotes]
     .sort((left, right) => right.encounteredAt.getTime() - left.encounteredAt.getTime())
     .map((note) => ({
-      assessment: cleanText(note.assessment ?? ""),
+      assessment: clean(note.assessment),
       encounteredAt: note.encounteredAt.toISOString(),
-      objective: cleanText(note.objective ?? ""),
-      plan: cleanText(note.plan ?? ""),
-      subjective: cleanText(note.subjective ?? ""),
+      objective: clean(note.objective),
+      plan: clean(note.plan),
+      subjective: clean(note.subjective),
     }));
 
   const assessments = soapNotes.map((note, index) => ({
@@ -151,9 +157,8 @@ export async function generateClinicalSummary(input: {
     {
       assessments,
       patient: {
-        birthDate: input.patient.birthDate?.toISOString() ?? null,
+        ageLabel: formatPatientAge(input.patient.birthDate),
         gender: input.patient.gender,
-        name: input.patient.name,
       },
       soapNotes,
     },
