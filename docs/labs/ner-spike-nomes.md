@@ -88,6 +88,43 @@ Recall por nome (todas as letras cobertas), com intervalo de confiança de 95% d
 
 **Latência e custo.** Modelos de NER em CPU de Mac: p95 de 50 a 95 ms por texto curto (não é a VPS). LLMs no oMLX: Qwen3.5-9B ~1,3 s por texto em vazão (4 requisições em paralelo, 5,8 GB); Qwen4-35B-A3B ~0,9 s por texto em vazão (2 em paralelo, ~22 GB, com parte dos pesos lida do SSD). Servem para rotulagem em lote e para a réplica `deid`, não para o caminho de uma requisição na VPS.
 
+### Benefício e custo, lado a lado
+
+Memória, disco e latência medidos com **cada modelo sozinho num processo limpo** (`onnxruntime` em CPU, as 1233 notas reais, após um aquecimento), num Mac, **não na VPS**. "Memória" é o RSS do processo, que inclui ~50 MB de base do Python; o pico depois das 1233 notas é o número que importa para dimensionar. Latência por texto (mediana de 281 caracteres, p95 de 1008, máximo de 2284).
+
+| Detector | Recall | Falsos positivos | Precisão | Disco | Memória (pico) | p50 / p95, 1 thread | p50 / p95, 4 threads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BERTimbau-large + filtro de siglas | 85,7% | 26 | 73% | 104 MB | ~380 MB | 48 / 202 ms | 17 / 64 ms |
+| anonimato-ner + filtro | 75,3% | 99 | 42% | 104 MB | ~410 MB | 27 / 113 ms | 13 / 48 ms |
+| NoHarm o1.3 + filtro | 75,3% | 72 | 50% | 64 MB | ~355 MB | 15 / 114 ms | 10 / 72 ms |
+| **BERT + NoHarm** + filtro | **93,5%** | 96 | 44% | 168 MB | ~0,7 GB (estimado, 1 processo) | ~63 / ~315 ms (soma) | ~27 / ~135 ms (soma) |
+| BERT + anonimato + filtro | 90,9% | 117 | 39% | 208 MB | ~0,75 GB (estimado) | ~75 / ~315 ms (soma) | ~30 / ~110 ms (soma) |
+| 3 modelos + filtro | 94,8% | 185 | 29% | 272 MB | ~735 MB (medido, 1 processo) | ~90 / ~430 ms (soma) | ~40 / ~185 ms (soma) |
+| LLM Qwen3.5-9B (oMLX) | 93,5% (A) | 254 | 22% | 6 GB | 5,7 GB | ~5 s por requisição (1,3 s em vazão) | n/a |
+| **LLM Qwen4-35B-A3B (oMLX)** | 94,8% (teto) | **9** | **89%** | **35 GB** | **~22 GB** (parte dos pesos no SSD, ~2,5x mais lento) | ~1,9 s por requisição (0,9 s em vazão) | n/a |
+
+As linhas de duas ou três passagens somam as medianas e os p95 dos modelos (o p95 real da soma é menor ou igual); a memória delas é estimada pela soma menos a base do Python, exceto a dos 3 modelos, que foi medida. O recall do LLM tem viés a favor (o gabarito nasceu das saídas dele); a precisão dele é real.
+
+**A VPS (leitura em 17/12/2026):** 12 vCPUs AMD EPYC, 48 GB de RAM com ~10 GB disponíveis na hora (37,7 GB em uso por outros serviços), carga média de ~4,7; o contêiner do `soap-ehr` usa ~100 MB. **O Qwen 35B (22 GB) não cabe nem em memória**, e o oMLX/MLX só roda em Apple Silicon: nenhum LLM local deste porte serve ao caminho da requisição na VPS. Eles ficam para a rotulagem em lote e para a réplica `deid`, no Mac. Os modelos de NER (~0,4 GB cada) cabem com folga, mas a latência na VPS **não foi medida**: o Mac é mais rápido que um vCPU compartilhado.
+
+### O NoHarm é subconjunto dos outros? Não, e quanto ele acrescenta
+
+Dos 77 nomes, o NoHarm acerta 58; **55 também são acertados por BERT ou anonimato e 3 só por ele** (todos do papel "paciente"). Sobreposição: os 3 modelos juntos acertam 48; só BERT 8; só anonimato 1; só NoHarm 3; BERT e anonimato sem o NoHarm 6; outras sobreposições 7; **nenhum dos três 4** (parente 2, paciente 1, outro 1), que são o limite de qualquer combinação de NER.
+
+| Configuração (com filtro de siglas) | Recall | Falsos positivos | Precisão | Com o dicionário do registro |
+| --- | ---: | ---: | ---: | ---: |
+| BERT | 85,7% (66/77) | 26 | 73% | 88,3% (68), 53 FP |
+| BERT + anonimato | 90,9% (70/77) | 117 | 39% | 93,5% (72), 144 FP |
+| **BERT + NoHarm** | **93,5% (72/77)** | 96 | 44% | **94,8% (73), 123 FP** |
+| anonimato + NoHarm | 84,4% (65/77) | 168 | 31% | 85,7% (66), 195 FP |
+| BERT + anonimato + NoHarm | 94,8% (73/77) | 185 | 29% | 96,1% (74), 212 FP |
+
+- **Duas passagens (BERT + NoHarm) valem a pena:** +6 nomes sobre o BERT sozinho (+7,8 pontos) por +70 falsos positivos e +64 MB de disco. É melhor que BERT + anonimato (+4 nomes por +91 falsos positivos), porque o NoHarm tem menos falsos positivos e cobre o que o BERT erra.
+- **A terceira passagem (anonimato) é cara para o ganho:** +1 nome (72 para 73; 73 para 74 com o dicionário) por +89 falsos positivos, ~0,4 GB e ~13 a 27 ms por texto.
+- O **dicionário do registro** (que a produção já tem) sozinho acerta 11/77 (14%) e acrescenta 1 a 2 nomes às combinações; combinado, BERT + NoHarm + dicionário fecha 94,8%.
+- Falsos positivos custam utilidade do texto (palavras mascaradas), não segurança. Com 96 em 1233 textos (~0,08 por texto), é um custo aceitável; vale reavaliar se a lista de exceções os reduzir.
+- Intervalos de confiança de 77 nomes se sobrepõem (±8 a 10 pontos): o ganho é de direção segura (a união nunca perde nomes), mas o tamanho exato é incerto.
+
 ### O que aprendemos
 
 1. **O corpus sintético enganava.** O recall caiu de ~95% (sintético, com regras) para 76% a 95% em texto real, conforme o detector.
