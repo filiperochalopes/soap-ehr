@@ -64,11 +64,12 @@ Tudo em `~/Desktop/Development/fhir-soap-record-local/ner-spike/` (fora do repo)
 - `package.json` `version` "2.0.0" não tem relação com a versão do app (`APP_VERSION`); não mexer.
 
 
-## Atualização de 16/12/2026: NER em texto real
+## Atualização de 17/12/2026: NER em texto real, com revisão humana
 
-Medido em texto real (clone do backup de produção, gabarito prata por LLM local). Resultados agregados, método, limites e pendências em [`docs/labs/ner-spike-nomes.md`](labs/ner-spike-nomes.md).
+Resultados, método, limites e pendências em [`docs/labs/ner-spike-nomes.md`](labs/ner-spike-nomes.md). Como tratar os dados de avaliação, o léxico de siglas e o protocolo de benchmark em [`docs/labs/avaliacao-ner-dados-e-benchmark.md`](labs/avaliacao-ner-dados-e-benchmark.md).
 
-- BERTimbau-large int8 é o melhor modelo isolado (recall 81,9% no gabarito estrito de 83 menções). Com filtro de siglas em CAIXA ALTA, os falsos positivos caem de 161 para 28 e o recall vai a 79,5%. A união dos 3 modelos chega a ~90%. **Nenhuma combinação atinge 0,98.** O NoHarm não superou os outros.
-- O dicionário do registro, que é o que a produção faz hoje, protege pouco (nomes de acompanhantes, parentes e profissionais não estão nele).
-- Nomes ficam no Subjetivo (81 de 83 textos).
-- Faltam: revisão humana do gabarito, lista de exceções e regras de tratamento testadas em texto real, latência na VPS e a decisão final registrada em ticket (sem conteúdo clínico).
+- O autor revisou 189 menções: **77 nomes confirmados** (gabarito humano v1). Precisão dos rótulos: 35B+9B concordando 96%; só 9B 5%; "adjudicado" pelo 35B (candidato recortado) 2%.
+- BERTimbau-large: recall 85,7% (IC 76% a 92%); com filtro de siglas os falsos positivos caem de 177 para 26 e a precisão vai a 73%, sem perder recall. 3 modelos + filtro: 94,8% (IC 87% a 98%), precisão 29%. NoHarm e anonimato-ner: 75,3%. O LLM 35B lendo o texto inteiro: recall 94,8% (teto, viés a favor) e **precisão real de 89%**; as rejeições dele acertaram 80 de 80 na amostra revisada.
+- **Nenhuma combinação de NER comprova 0,98.** Revisão: lista 1 e 2 inteiras; lista 3 com 20 de 90 revisados e 70 **declarados sem nome pelo autor, sem revisão individual**. O recall é um teto (até ~45 textos sem nome marcado poderiam ter nome, IC 95%).
+- Nomes ficam no Subjetivo (52 de 61 textos). O dicionário do registro, que é o que a produção faz hoje, protege ~6% a 8%.
+- Faltam: revisão individual das 70 da lista 3, um conjunto de teste separado (v2), regras de tratamento no texto real, latência na VPS e a decisão final registrada em ticket (sem conteúdo clínico).
