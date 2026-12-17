@@ -74,6 +74,18 @@ Recall por nome (todas as letras cobertas), com intervalo de confiança de 95% d
 (2) **Viés a favor dos LLMs só no recall:** o gabarito nasceu das saídas deles, então o recall mostra um teto. A **precisão do 35B é real**: todas as menções que ele levantou passaram pela revisão humana.
 (3) Vem de uma medição anterior (gabarito prata) e não foi refeito no gabarito humano.
 
+**Recall por papel** (gabarito humano v1, 77 nomes; papel atribuído pelo LLM que levantou a menção):
+
+| Detector | Parente (37) | Paciente (12) | Outro (9) | Acompanhante (8) | Profissional (8) | Apelido (2) | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| NoHarm o1.3 | 32 | 9 | 8 | 6 | **1** | 2 | 58/77 |
+| BERTimbau-large | 35 | 7 | 8 | 8 | **8** | 0 | 66/77 |
+| anonimato-ner | 31 | 8 | 7 | 8 | **1** | 2 | 58/77 |
+| 3 modelos de NER | 35 | 11 | 8 | 8 | 8 | 2 | 73/77 |
+| LLM 35B (viés a favor) | 35 | 12 | 8 | 8 | 8 | 2 | 73/77 |
+
+(1 nome "adjudicado" ficou fora das colunas e conta só no total.) O NoHarm e o `anonimato-ner` quase não reconhecem **profissionais** ("Dr. X" e afins); o BERTimbau acerta todos. Em apelidos há só 2 casos, sem conclusão; no sintético o NoHarm errou todos (0/106).
+
 **Latência e custo.** Modelos de NER em CPU de Mac: p95 de 50 a 95 ms por texto curto (não é a VPS). LLMs no oMLX: Qwen3.5-9B ~1,3 s por texto em vazão (4 requisições em paralelo, 5,8 GB); Qwen4-35B-A3B ~0,9 s por texto em vazão (2 em paralelo, ~22 GB, com parte dos pesos lida do SSD). Servem para rotulagem em lote e para a réplica `deid`, não para o caminho de uma requisição na VPS.
 
 ### O que aprendemos
@@ -83,7 +95,7 @@ Recall por nome (todas as letras cobertas), com intervalo de confiança de 95% d
 3. **Nomes ficam no Subjetivo:** 52 de 61 textos com nome.
 4. **O principal falso positivo dos NER são siglas médicas em CAIXA ALTA.** Das menções recusadas, 96 eram siglas (13 distintas). Léxico confirmado: HV, HF, HP, HPS, IS, LOTE, DM, HAS, USG, CA, MMG, MAPA e A.P.A. O filtro genérico (até 5 letras) cobre quase tudo sem custo de recall neste corpus.
 5. **O 35B lendo o texto inteiro é o melhor detector medido** (recall de 94,8% com precisão real de 89%), e as rejeições dele foram corretas em 80 de 80 na amostra revisada. Pesa ~22 GB e leva ~0,9 s por texto em vazão: serve à rotulagem em lote e à réplica `deid`, não ao caminho de uma requisição.
-6. **NoHarm e anonimato-ner não superam o BERTimbau-large.** O NoHarm, pensado para documento inteiro, também erra apelidos e profissionais.
+6. **NoHarm e anonimato-ner não superam o BERTimbau-large.** O NoHarm, pensado para documento inteiro, também erra profissionais (1 de 8 no real) e, no sintético, apelidos.
 7. **Armadilhas de método** (viraram a skill `clinical-text-deid-evaluation`):
    - o `to_plain()` do pacote do NoHarm insere ". " antes de cada quebra de linha e desloca os offsets; sem mapear de volta, o recall parece 16% em vez de ~61% no sintético;
    - a votação entre passagens do mesmo LLM pequeno não detecta o erro sistemático dele;
