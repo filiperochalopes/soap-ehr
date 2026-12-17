@@ -69,7 +69,7 @@ Siglas e termos que os detectores marcaram como nome e que o autor recusou na re
 | LLM **verificando os alarmes do NER com o texto inteiro** | O 35B julgando candidato recortado falhou (2% de precisão), mas lendo o texto inteiro teve 89% de precisão e rejeitou certo 80 de 80 | testar com o v2; na prática equivale a usar o LLM sozinho |
 | Regras de tratamento ("seu", "dona", "tia", "Dr.") + nome | Funcionavam no sintético, onde foram desenhadas | medir no real antes de usar |
 | OpenMed (DeBERTa pequeno) | Candidato leve | precisa de export ONNX; licença a confirmar |
-| `pucpr/*` e `pucpr-br/tempclin*` | Só medição local | sem licença declarada: **não podem ir para a imagem** |
+| `pucpr/*` e `pucpr-br/tempclin*` | Só medição local | CC-BY-NC-4.0 (uso não comercial) e nenhum marca PESSOA ([resultado](../spike-pucpr-extraction.md)): **não vão para a imagem** |
 | NoHarm em outras versões | o1.3 ficou abaixo | o1.4 do Dockerfile do projeto dá 404 |
 
 **Critério do roadmap** (recall >= 0,98, zero epônimos removidos, p95 < 500 ms por nota na VPS) segue sendo o alvo. Hoje nenhuma proposta o comprova; o melhor ponto (3 modelos + filtro de siglas) tem estimativa de 94,8%, com intervalo de 87% a 98%.

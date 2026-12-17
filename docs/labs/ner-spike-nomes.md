@@ -13,7 +13,7 @@ Registro do spike que escolhe a camada NER da anonimização (roadmap 0.4, "Anon
 | anonimato-ner-ptbr | `inples-tech/anonimato-ner-ptbr` | Apache-2.0 (arquivo no repositório) | ONNX |
 | NoHarm anony o1.3 | `https://noharm.ai/anony/noharm-anony-onnx-o1.3.tar.gz` (md5 conferido) | MIT (repositório `noharm-ai/noharm-anony`) | ONNX + `anony_onnx_runtime.py` do pacote |
 
-Fora: `pucpr/*`, `pucpr-br/tempclin*` e Venturus AnonyMED-BR (sem licença declarada). O pacote do NoHarm **não** está no Hugging Face (só `.bin`): o ONNX vem do site do projeto.
+Fora: `pucpr/*` e `pucpr-br/tempclin*` (CC-BY-NC-4.0, uso não comercial, e nenhum marca PESSOA; ver [spike-pucpr-extraction.md](../spike-pucpr-extraction.md)) e Venturus AnonyMED-BR (sem licença declarada). O pacote do NoHarm **não** está no Hugging Face (só `.bin`): o ONNX vem do site do projeto.
 
 ## Parte 1: corpus sintético (teto otimista)
 
