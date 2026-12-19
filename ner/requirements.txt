@@ -1,0 +1,5 @@
+onnxruntime==1.32.0
+tokenizers==0.23.3
+numpy==2.4.6
+segtok==1.5.11
+nltk==3.10.4

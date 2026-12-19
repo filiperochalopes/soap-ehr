@@ -33,6 +33,20 @@ services:
       - ./scripts/ensure-omop-schema.sh:/scripts/ensure-omop-schema.sh:ro
       - ./omop/schema:/omop:ro
 
+  soap-ehr-ner:
+    # Person-name detection (BERTimbau + NoHarm, ONNX on CPU). Own image, built from ./ner; the model files are
+    # downloaded and hash-checked at build time, so the container needs no internet and has none (network `ner`).
+    # No published port, no database access: the app is the only client. See ner/README.md.
+    build:
+      context: ./ner
+    mem_limit: 1g
+    cpus: 2
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - ner
+
   soap-ehr:
     build:
       context: .
@@ -47,6 +61,7 @@ services:
       - "meuexame.localhost:192.168.65.254"
     networks:
       default:
+      ner:
       development:
         aliases:
           - fhir-soap-record
@@ -65,5 +80,7 @@ volumes:
 
 networks:
   default:
+  ner:
+    internal: true
   development:
     external: true
