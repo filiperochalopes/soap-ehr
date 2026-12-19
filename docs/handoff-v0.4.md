@@ -2,6 +2,8 @@
 
 Escrito em 10/12/2026. Leia com o `docs/roadmap.md` (seção v0.4) aberto. Idioma: pt-BR em tudo, commits em inglês (Conventional Commits; rodapé `Closes #N` quando o commit ou o PR atende o ticket inteiro, `Refs #N` quando falta algo), comentários de ticket em pt-BR.
 
+**Para retomar o NER:** começar pelo [plano de experimentos, execução e melhoria semanal](labs/ner-00-plano.md). Ele atualiza a ordem e a proposta de empacotamento; as medições abaixo são históricas.
+
 ## Onde estamos
 
 - **A 0.3 terminou e está em produção.** Tag `v0.3.0` = `69b9d71` = `origin/main` (merge por fast-forward). MCP somente leitura + layout de tela única. Não houve migration.
