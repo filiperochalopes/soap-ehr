@@ -115,11 +115,26 @@ Ressalva: as hipóteses foram desenhadas olhando para este mesmo conjunto. Zero 
 
 **O que falta no E4, na ordem:**
 
-1. **Léxico de medicamentos, plantas e epônimos.** A auditoria mostrou que essa é a classe dominante do que sobra. Medir primeiro quantos dos 61 alarmes restantes um léxico cobriria e quantos nomes ele mascararia de menos. O contraexemplo obrigatório é o profissional cujo sobrenome é um epônimo ("Dr. Parkinson") e o nome de pessoa que também é planta ou medicamento. A fonte do léxico está **a confirmar** ([plano](ner-00-plano.md)).
+1. **Vocabulário clínico em frentes pequenas, não um léxico grande.** A auditoria mostrou que é a classe dominante do que sobra. Um léxico grande (CID-11 ou CIEL inteiros) colide com nomes de pessoas, e o próprio prontuário mostra o efeito (tabela abaixo). Por isso: (a) **contexto de epônimo**: "saco de", "teste de", "sinal de", "síndrome de", "doença de", "reação de" seguidos de palavra capitalizada, uma lista de poucas dezenas de substantivos e nenhum léxico; (b) **medicamentos e plantas**: lista pública curta, **sem as palavras que também são nome de pessoa**, usada como sinal e nunca como veto absoluto. As fontes (DCB da Anvisa e RENISUS para plantas, e uma lista de nomes próprios como a do IBGE) estão **a confirmar**; (c) a frequência no próprio prontuário, já medida. O contraexemplo obrigatório é o profissional cujo sobrenome é um epônimo ("Dr. Parkinson") e o nome de pessoa que também é planta ou medicamento.
 2. Testar pistas de nome como **geradoras** de candidatos (recuperar nome que nenhum modelo marcou), não só como proteção.
 3. Repetir tudo com o cadastro do E3.
 
 Critério de passagem proposto: manter os 74 nomes que a dupla cobre e chegar a 50 alarmes ou menos, com zero epônimos da suíte mascarados. Se não fechar, registrar o melhor compromisso e trazer a decisão; a meta intermediária não vira liberação.
+
+### Frequência no próprio prontuário (18/12)
+
+É um "léxico" que não precisa de fonte externa: palavra única capitalizada que aparece em vários pacientes. Medido no v1, com os 96 alarmes todos confirmados:
+
+| Aparece em pelo menos | Alarmes removidos | Nomes perdidos |
+| ---: | ---: | ---: |
+| 12 pacientes | 4 | 0 |
+| 8 pacientes | 10 | 0 |
+| **5 pacientes** | **16** | **0** |
+| 4 pacientes | 24 | 2 |
+| 3 pacientes | 31 | 2 |
+| 2 pacientes | 38 | 5 |
+
+Dos 65 nomes de uma palavra do gabarito, 13 aparecem em 2 ou mais pacientes e 4 em 3 ou mais (nomes de parentes repetidos entre famílias), e nenhum em 5 ou mais. É a colisão que um léxico grande teria, em pequeno: abaixo de 5 pacientes o corte começa a mascarar de menos. A regra de 5 é a única sem perda, e foi escolhida olhando este conjunto.
 
 ## E6 · Validação em texto novo
 
