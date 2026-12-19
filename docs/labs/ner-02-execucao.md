@@ -20,6 +20,8 @@ Três resultados possíveis, e só três: trecho duvidoso é mascarado; exceçã
 
 ## P1 · Serviço de inferência e contrato
 
+**Passo 2 construído em 18/12** (branch `feat/v0.4-ner-service`, pasta `ner/`, sem implantação). Os passos 1, 3 e 4 seguem a fazer; o cliente em TypeScript (passos 3 e 4) usa o contrato do `ner/README.md`.
+
 1. **Travar o comportamento de hoje.** Antes de mexer, fixar com testes a saída atual de `app/lib/privacy/scrub.ts` (os testes em `privacy.test.ts` e `rehydrate.test.ts` são o ponto de partida). Testes de paridade ficam separados dos testes das melhorias.
 2. **Criar o serviço de inferência no `compose.yml` do app** (decidido em 18/12). Os modelos são específicos de saúde e não servem a outro projeto; o projeto é aberto, então quem clonar o repositório sobe tudo com `docker compose up`.
    - **Código.** Uma pasta `ner/` no repositório, com o `Dockerfile` e a classe de referência do laboratório (a que reproduziu 1.233 de 1.233 textos). Python, porque o NoHarm é runtime Python. O laboratório semanal passa a importar o mesmo código.
@@ -81,6 +83,6 @@ Falhas a simular: conexão recusada, fila cheia, erro de um dos modelos, texto l
 (Não há P4: cache e pré-processamento saíram da primeira entrega. Se a latência medida pedir reuso, ele vem com a réplica `deid`, que já prevê tirar o NER do caminho da requisição.)
 
 - Suítes novas no executor do projeto. `pnpm run test`, `pnpm run typecheck` e `pnpm run build` passando, mais o teste real sintético contra o serviço. Nenhum dado real em CI.
-- Portão: E6 concluído, recall no sintético com o pipeline completo de pelo menos 98%, zero epônimos da suíte mascarados, p95 abaixo de 500 ms por nota na VPS e a sua decisão sobre o risco em texto real.
+- Portão: recall no sintético com o pipeline completo de pelo menos 98% (hoje o melhor registrado é 95,2%), zero epônimos da suíte mascarados e p95 abaixo de 500 ms por nota na VPS. O resultado em texto real (E6) vai junto, com o intervalo, para a sua decisão; não é limite automático. Reprovar o portão não bloqueia nada em execução: só mantém o NER fora da produção.
 - Ativação com a versão anterior disponível e a reversão ensaiada. Acompanhar só contagens: tempo, erros, bloqueios e versão. Taxa de máscaras não mede recall.
 - Suspeita de vazamento, incompatibilidade ou lentidão persistente: suspender as saídas afetadas e reverter o conjunto (política, léxico e modelos juntos).

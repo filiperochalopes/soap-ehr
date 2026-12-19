@@ -65,7 +65,7 @@ O Qwen é um leitor, não a verdade. Uma divergência só vira rótulo depois da
 
 ## As hipóteses
 
-O catálogo tem 13 hipóteses de característica para o árbitro (frequência entre pacientes, limiares de confiança por modelo, seção, exclusividade, forma, contexto de dose). Para cada uma o laboratório mede, em dado revisado por humano, quantos alarmes ela removeria e quantos nomes perderia. Nenhuma desfaz uma correspondência com o cadastro nem um trecho precedido de pista de nome. A primeira medida está em [E4](ner-01-experimentos.md).
+O catálogo tem 18 hipóteses de característica para o árbitro (frequência entre pacientes, limiares de confiança por modelo, seção, exclusividade, forma, contexto de dose). Para cada uma o laboratório mede, em dado revisado por humano, quantos alarmes ela removeria e quantos nomes perderia. Nenhuma desfaz uma correspondência com o cadastro nem um trecho precedido de pista de nome. A primeira medida está em [E4](ner-01-experimentos.md).
 
 Não há texto livre escrito por LLM no relatório. A frase de sugestão é montada a partir dos números.
 

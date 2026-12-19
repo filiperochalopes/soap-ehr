@@ -103,10 +103,15 @@ Medido no gabarito humano v1, partindo da dupla com filtro de siglas (74 de 77 n
 | Ignorar o que só o BERTimbau marcou com confiança abaixo de 0,95 | 24 | **3** |
 | Ignorar o que só o BERTimbau marcou com confiança abaixo de 0,85 | 19 | **1** |
 | Ignorar trecho seguido de dose | 0 | 0 |
+| **Item de lista:** só um modelo marcou e vem depois de vírgula, "e"/"ou" ou dois-pontos | **19** | **0** |
+| Epônimo por contexto ("saco de", "doença de", "reação de"...) | 2 | 0 |
+| Medicamento por contexto ("iniciar", "em uso de", "tratamento com"...) | 5 | 0 |
+| Planta por contexto ("chá de", "banho de", "erva"...) | 0 | 0 |
+| Início de frase, só um modelo marcou | 28 | **2** |
 
 O que a tabela diz:
 
-- **Somando as hipóteses que não perdem nomes, os alarmes caem de 96 para 61**, com os mesmos 74 nomes. A meta intermediária de 50 ainda não foi atingida, e os 61 que sobram também são todos mascaramento indevido.
+- **Somando as hipóteses que não perdem nomes (10 regras), os alarmes caem de 96 para 43**, com os mesmos 74 nomes (41 com as previsões do contêiner, que é a referência de produção). **A meta intermediária de 50 foi atingida no conjunto de desenvolvimento.** Falta confirmá-la no conjunto de teste separado, e os 5 alarmes novos do contêiner ainda não foram revisados.
 - **As regras por seção e por exclusividade são as que mais cortam, e todas perdem nomes.** O atalho "só o Subjetivo importa" custa caro, como o spike já indicava.
 - **Frequência entre pacientes e confiança são os dois sinais que funcionam.** São baratos e não dependem de léxico.
 - **Contexto de dose não removeu nada** neste conjunto.
@@ -115,11 +120,27 @@ Ressalva: as hipóteses foram desenhadas olhando para este mesmo conjunto. Zero 
 
 **O que falta no E4, na ordem:**
 
-1. **Vocabulário clínico em frentes pequenas, não um léxico grande.** A auditoria mostrou que é a classe dominante do que sobra. Um léxico grande (CID-11 ou CIEL inteiros) colide com nomes de pessoas, e o próprio prontuário mostra o efeito (tabela abaixo). Por isso: (a) **contexto de epônimo**: "saco de", "teste de", "sinal de", "síndrome de", "doença de", "reação de" seguidos de palavra capitalizada, uma lista de poucas dezenas de substantivos e nenhum léxico; (b) **medicamentos e plantas**: lista pública curta, **sem as palavras que também são nome de pessoa**, usada como sinal e nunca como veto absoluto. As fontes (DCB da Anvisa e RENISUS para plantas, e uma lista de nomes próprios como a do IBGE) estão **a confirmar**; (c) a frequência no próprio prontuário, já medida. O contraexemplo obrigatório é o profissional cujo sobrenome é um epônimo ("Dr. Parkinson") e o nome de pessoa que também é planta ou medicamento.
+1. ~~Vocabulário clínico por contexto~~ **Feito em 18/12, com resultado pequeno.** Epônimo, medicamento e planta por contexto não perdem nome, mas só alcançam 7 dos 96 alarmes (2, 5 e 0): a maior parte do que parecia vocabulário clínico não vem depois de um "de" nem de um verbo. Um léxico grande de CID-11 ou CIEL colidiria com nomes de pessoas (ver a curva de frequência abaixo), e a **forma** do alarme resolveu mais do que o vocabulário: ver a seção seguinte. As listas de substantivos e verbos estão comentadas, com o motivo de cada grupo, em `lab_core.py`. A planta fica como hipótese sem efeito, para remedir no conjunto de teste.
 2. Testar pistas de nome como **geradoras** de candidatos (recuperar nome que nenhum modelo marcou), não só como proteção.
 3. Repetir tudo com o cadastro do E3.
 
-Critério de passagem proposto: manter os 74 nomes que a dupla cobre e chegar a 50 alarmes ou menos, com zero epônimos da suíte mascarados. Se não fechar, registrar o melhor compromisso e trazer a decisão; a meta intermediária não vira liberação.
+Critério de passagem proposto: manter os 74 nomes que a dupla cobre e chegar a 50 alarmes ou menos, com zero epônimos da suíte mascarados. Se não fechar, registrar o melhor compromisso e trazer a decisão; a meta intermediária não vira liberação. **Atingido no conjunto de desenvolvimento (43 alarmes, 74 nomes)**, com a reserva de que as regras foram desenhadas olhando para ele.
+
+### A forma dos alarmes que sobram (18/12)
+
+Depois das regras baratas sobraram 54 alarmes. Em vez de olhar o conteúdo, olhei a **forma** deles e comparei com a dos 76 nomes confirmados cobertos pela dupla. Só categorias:
+
+| Característica | Alarmes que sobram | Nomes confirmados |
+| --- | ---: | ---: |
+| Os dois modelos concordam | 4% | **86%** |
+| Só o NoHarm marcou | **87%** | 8% |
+| Vem depois de vírgula, "e"/"ou" ou dois-pontos | **24%** | **0%** |
+| Abre uma frase (depois de ponto) | 31% | 5% |
+| Está no Subjetivo | 35% | 82% |
+
+Duas regras saíram daí. **Item de lista** (só um modelo marcou, depois de vírgula, "e"/"ou" ou dois-pontos) tira 19 alarmes sem perder nome: numa nota clínica, a palavra capitalizada depois de vírgula costuma ser o próximo remédio ou exame. **Início de frase com um modelo só** tira 28 alarmes mas perde 2 nomes, então foi rejeitada: um nome pode abrir a frase ("Fulana refere melhora"). A concordância dos dois modelos é o sinal mais forte, mas ela já é o que o filtro "só um modelo" usa, e todas as variações dele perdem de 3 a 5 nomes.
+
+Ressalva da regra de lista: nenhum dos 76 nomes está nessa posição, mas listas de parentes ("os filhos Fulano, Sicrano e Beltrano") existem em notas reais. A regra só vale quando um único modelo marca; se os dois concordam, o nome continua mascarado.
 
 ### Frequência no próprio prontuário (18/12)
 
@@ -141,6 +162,7 @@ Dos 65 nomes de uma palavra do gabarito, 13 aparecem em 2 ou mais pacientes e 4 
 - **De onde vem o conjunto.** O laboratório reserva 1 em cada 3 pacientes (hoje 61 de 195) e nunca lê os textos novos deles. Esses textos, revisados por inteiro por você e sem sugestão automática, formam o conjunto de teste. Ele é congelado por hash antes de qualquer medida.
 - **Tamanho.** Conta o número de nomes, não o de textos. Com ~80 nomes a margem é de 8 a 10 pontos, então o conjunto precisa crescer até a margem sustentar a decisão. No ritmo atual isso leva meses: o backup de 18/12 não tinha nenhuma nota depois de 08/12.
 - **Regra de uso.** Nenhum limiar é escolhido depois de abrir o teste. Uma segunda tentativa pede outro lote.
+- **Portão e informação.** O portão é o critério do roadmap (98% no sintético com o pipeline completo, zero epônimos removidos, p95 de 500 ms na VPS). O recall em texto real é **reportado com o intervalo de confiança e não é portão**: com ~80 nomes o intervalo é largo demais para servir de limite automático. Quem decide liberar é você, olhando os dois.
 - **Desempenho na VPS**, com notas sintéticas e autorização: serviço aquecido, sem cache, 1 e 2 requisições simultâneas, nota típica (até ~4 mil caracteres) e página cheia do MCP (20 registros). Vinte aquecimentos e cem medidas por cenário; reportar p50, p95, erros e pico de memória. Parar se degradar o que mais roda no mesmo serviço.
 
 ## Registro de cada ensaio
