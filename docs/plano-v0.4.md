@@ -12,7 +12,7 @@
 | 2 | Serviço local construído | [Contrato NER](../ner/README.md), dois modelos, CPU; `f1c5df6`. Ainda sem consumidor no ETL | — |
 | 3 | Laboratório separado | [Pesquisa semanal no Mac](labs/ner-03-laboratorio.md), evidências em `8df83ba`. Não recriar jobs nem torná-los pré-requisito | — |
 | 4 | **Em andamento** · núcleo entregue em 20/12 (ver [registro](#registro-da-etapa-4)); faltam bloqueio do legado, revogação na transação, cadastro ampliado e avaliação independente | [OMOP único](#etapa-4) reconstruído e verificado em base sintética, antes de conceder leitura | 2 |
-| 5 | Pendente | [Job noturno](#etapa-5) idempotente, sem NER residente por necessidade do MCP | 4 |
+| 5 | **Em andamento** · orquestrador entregue em 21/12 e provado em Docker local (ver [registro](#registro-da-etapa-5)); faltam agendar, medir na CPU de destino e ligar o alerta, que exigem autorização | [Job noturno](#etapa-5) idempotente, sem NER residente por necessidade do MCP | 4 |
 | 6 | Pendente | [MCP de leitura](#etapa-6) sobre notas protegidas, sem acesso clínico identificado | 4–5 |
 | 7 | Pendente | [Contrato de revisão](#etapa-7) e decisões auditáveis, sem cadastro paralelo de medidas | Após 6; testar com observações sintéticas, ativar junto com 8 |
 | 8 | Pendente | [openEHR e extração](#etapa-8) estruturados, processamento diário, histórico e IMC | 1, 7 |
@@ -148,6 +148,45 @@ Cada item do **Aceite 4** tem teste: base nova e atualizada (esquema aplicado du
 - [ ] Medir em máquina local com amostras sintéticas curtas, longas e muitas frases. Na VPS só com autorização. Não confundir tempo de carga dos modelos, tempo até serviço saudável, latência por nota e duração total do lote. Não duplicar os agendamentos Hermes de pesquisa.
 
 **Aceite 5:** dois disparos simultâneos geram uma execução; lote sem alteração não carrega pesos; lote apenas de exclusão remove dados; falha de saúde, interrupção e erro de verificação deixam a política segura e o serviço no estado devido. Desabilitar o agendamento não altera nenhuma nota. Documentar execução manual, recuperação da trava e reprocessamento por versão.
+
+### Registro da etapa 5
+
+**Base:** `92a8ddd` na branch `feat/v0.4-ner-service`. Execução de 21/12/2026, só em ambiente descartável (projeto Compose `etltest`, rede e porta próprias, PostgreSQL 17 e NER reais, dados inventados). Nenhuma VPS, nenhum dado real, nenhum agendamento ativado.
+
+**Entregue:**
+
+- **`scripts/omop-nightly.sh`** (`run` e `check`), no host, sem socket Docker no app. `run`: trava do host, recuperação de NER órfão, `plan`, **NER só se `notesToProtect > 0`**, espera de saúde com limite, `run`, `verify`, parada do NER **somente se foi o job que o subiu**, confirmada por `ps`. Códigos de saída distintos (10 a 15, 20, 30). `run` nunca é pulado por falta de texto novo, para que retiradas e mudanças de política sejam aplicadas.
+- **Estágio `etl` no `Dockerfile`** e serviço `soap-ehr-etl` (perfil `etl`): a imagem de produção do app não tem `tsx` nem `app/`, e o ETL precisa dos dois. O estágio `runner` ficou intacto (0 linhas removidas do `Dockerfile`).
+- **`soap-ehr-ner` com perfil `ner` e `restart: "no"`:** `docker compose up -d` agora sobe só o banco e o app. O NER deixou de ser residente.
+- **Observabilidade sem texto:** `log.jsonl` com durações (plano, prontidão do NER, execução, verificação), memória de pico quando há amostra (senão `unknown`), e os relatórios de contagem do próprio ETL. `check` devolve ok, atraso (26 h) ou vencido (50 h).
+
+**Evidência:**
+
+| Prova | Resultado |
+| --- | --- |
+| `omop-nightly.test.ts` (16 testes, `docker` falso, uma falha injetada por ramo) | passam |
+| Mutantes do script | 19 aplicados um a um; 5 sobreviveram na primeira rodada (4 lacunas de teste e 1 mutante meu sem efeito), foram cobertos e a rodada final terminou com **0 sobreviventes** |
+| Docker real, sem alteração | NER não sobe (`ner: not_needed`), 2 s no total |
+| Docker real, 1 nota nova | NER sobe, fica saudável em 6 s, nota protegida, NER removido; 8 a 9 s no total; pico do NER 308 a 401 MiB |
+| Docker real, mesmo texto de novo | reaproveitado, NER não sobe |
+| Docker real, só uma retirada (paciente inativado) | NER não sobe; `note`, `person` e `visit` foram a 0 na carga seguinte |
+| Docker real, dois disparos simultâneos | saídas `0` e `20`; **uma** linha nova em `etl_run` |
+| Docker real, SIGTERM com o NER subindo | exit 30; NER removido, trava liberada, nenhum contêiner do job |
+| Docker real, NER sem ficar saudável (limite de 1 s) | exit 11; NER removido; noite seguinte normal |
+| Varredura de privacidade (log, status, relatórios, 23 KB de tabelas e saídas) | nenhum nome, telefone, CPF, data real nem título; só o marcador `[CONTATO]` |
+| `pnpm run test`, `typecheck`, `build` | 464 testes, 0 falhas, 32 ignorados (opt-in); typecheck e build passam |
+
+**Defeito achado só no Docker real:** `docker compose rm` não aceita `-t` e o erro era engolido, o que deixava o NER ligado com o status dizendo "parado". Agora a parada é verificada e uma falha vira o evento `ner_stop_failed` e o código 15, com retentativa na noite seguinte.
+
+**Restrições e o que falta:**
+
+- **Agendar** o job na VPS, no fuso do consultório, depois do backup e fora da janela de manutenção: **não feito**, exige autorização e a confirmação dos horários.
+- **Medição na CPU de destino** (duração a frio e a quente, p50/p95/p99 por nota, p95 abaixo de 500 ms): **não feita**. Os números locais acima são só do Mac com dados mínimos. O pico de memória do contêiner do job não foi amostrado, porque a execução durou cerca de 1 s, e o limite de 1 GiB dele não foi dimensionado por medição.
+- **Alerta:** `check` só informa. Ligar o código de saída a um aviso, e fazer a leitura recusar uma fotografia vencida, ficam para a implantação e para a etapa 6.
+- **Versão dos modelos:** é validada pelo próprio cliente na primeira chamada (versão fora da lista autorizada bloqueia o lote, como `privacy_incomplete`); não há checagem de versão separada antes da execução.
+- **Trava do host:** a tomada de uma trava velha por dois processos no mesmo instante exótico não é atômica; o que garante uma única publicação é a trava do banco, que já existia.
+
+**Próximo passo:** a etapa 6 precisa do papel de leitura e das visões restritas (etapa 4, parte restante). A etapa 7 (contrato de revisão) é independente e pode seguir em paralelo.
 
 ## Etapa 6
 
