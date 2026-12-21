@@ -111,6 +111,7 @@ model AuthUser {
   clinicalDocumentWebhookEvents ClinicalDocumentWebhookEvent[]
   pluginCredentials             UserPluginCredential[]
   auditLogs                     AuditLog[]
+  extractionReviews             ExtractionReview[]
 
   @@unique([crm, crmUf])
 }
@@ -230,6 +231,7 @@ model CompositionVersion {
   composer             AuthUser             @relation(fields: [composerUserId], references: [id])
   appointment          Appointment?         @relation(fields: [appointmentId], references: [id])
   clinicalAttachments  ClinicalAttachment[]
+  extractionReviews    ExtractionReview[]
 
   @@unique([versionedCompositionId, versionNumber])
   @@unique([sourceSystem, sourceRecordId])
@@ -237,6 +239,26 @@ model CompositionVersion {
   @@index([appointmentId])
   @@index([templateId, encounteredAt])
   @@index([archetypeId])
+}
+
+/// Human decisions on a value the system extracted from a note. Append-only: the current state of an observation is
+/// its latest event (none = unverified). Holds no value, text, evidence or copy of the content (see docs/plano-v0.4.md, step 7).
+model ExtractionReview {
+  id                   String   @id @default(uuid()) @db.Char(36)
+  compositionVersionId String   @map("composition_version_id") @db.Char(36)
+  observationId        String   @map("observation_id")
+  revision             Int
+  decision             String
+  reviewerUserId       Int      @map("reviewer_user_id")
+  idempotencyKey       String   @map("idempotency_key")
+  decidedAt            DateTime @default(now()) @map("decided_at")
+
+  compositionVersion CompositionVersion @relation(fields: [compositionVersionId], references: [id])
+  reviewer           AuthUser           @relation(fields: [reviewerUserId], references: [id])
+
+  @@unique([compositionVersionId, observationId, revision])
+  @@unique([reviewerUserId, idempotencyKey])
+  @@index([compositionVersionId])
 }
 
 model EncounterDraft {
