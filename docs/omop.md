@@ -139,6 +139,66 @@ real research environment must load a licensed Athena export, document its
 version in `CDM_SOURCE`, review mappings (for example with Usagi), and run the
 OHDSI Data Quality Dashboard before analysis or federation.
 
+## Nightly job
+
+`scripts/omop-nightly.sh` is a POSIX script for the Docker **host**. The app container has no Docker socket and no
+part in it. It drives two services that exist only for this job (both off by default: `docker compose up -d` starts the
+database and the app and nothing else):
+
+- `soap-ehr-etl`, profile `etl`: its own stage of the `Dockerfile` (`target: etl`) with `tsx` and the ETL sources, which
+  the production app image deliberately does not have. No port, no volume, 1 CPU, 1 GiB, read-only root, networks `data`
+  and `ner` only. The app image (`runner` stage) is unchanged.
+- `soap-ehr-ner`, profile `ner`, `restart: "no"`: started by the job and stopped by it.
+
+```bash
+OMOP_COMPOSE_ARGS="-f compose.yml" scripts/omop-nightly.sh run     # one night, by hand or from the scheduler
+scripts/omop-nightly.sh check                                      # is the snapshot fresh? exit 0 ok, 1 late, 2 stale
+```
+
+`run` does, in order: take the host lock; stop an orphan NER left by a killed run; `plan` (no model, no write); **start
+the NER only if `work.notesToProtect > 0`** and wait for its health check; `run`; `verify`; stop the NER if, and only if,
+this job started it. A run is never skipped for lack of new text, because a removal or a policy change has to be applied
+even then. If another process already runs the NER it is used and left alone. Every step is bounded in time.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | night completed and the NER, if started, is stopped |
+| 10 / 12 / 13 | plan / ETL run / verification failed (`etl_run.error_message` has the fixed label) |
+| 11 | the NER was not healthy within `OMOP_NER_HEALTH_TIMEOUT` (180 s); it is stopped again |
+| 14 | the run passed `OMOP_RUN_TIMEOUT` (3600 s) and its container was removed |
+| 15 | the data was published but the NER this job started could not be stopped; the mark stays and the next run retries |
+| 20 | another run is active (nothing was done; a second simultaneous trigger lands here) |
+| 30 | interrupted (`SIGINT`/`SIGTERM`/`SIGHUP`): job container removed, own NER stopped, lock freed |
+
+**State** is in `data/omop-nightly/` (`OMOP_NIGHTLY_STATE_DIR`, git-ignored): `status` (last attempt, last success, NER
+mark), `log.jsonl` (one line per event: durations of plan, NER readiness, run and verify, peak memory in MiB of the NER and
+of the job when a sample was taken, otherwise `unknown`), and `last-plan|run|verify.json`, the ETL's own count-only
+reports. Nothing in them is text or an identifier, and the job never reads the NER container's log. Percentiles of the
+durations are computed offline from `log.jsonl`.
+
+**Freshness.** `check` compares the last success with `OMOP_LATE_AFTER_HOURS` (26) and `OMOP_STALE_AFTER_HOURS` (50):
+late after one missed window, stale after two. These are conservative proposals to be agreed before activation. `check`
+only reports; wiring its exit code to an alert, and making the read side refuse a stale snapshot, belong to the
+deployment and to step 6.
+
+**Schedule (not activated).** Run it from the host's scheduler after the backup, with the timezone declared and clear of
+the maintenance window, in the clinic's timezone (cron: `CRON_TZ=<zone>`), for example `30 3 * * *` running
+`cd /var/www/apps/ehr.filipelopes.med.br && scripts/omop-nightly.sh run`.
+Pick the hour only after confirming the backup and maintenance times. Disabling the entry changes no note and no
+published row; the snapshot only ages.
+
+**Manual run and recovery.**
+
+- By hand: `scripts/omop-nightly.sh run` (same lock, same cleanup).
+- A run that was killed without cleanup (power, `kill -9`) leaves `data/omop-nightly/lock` with a dead pid. The next run
+  sees the pid is gone, takes the lock over, and stops the NER it had marked as started. The database's own advisory lock
+  died with the connection, and it, not the host lock, is what guarantees a single publication.
+- A lock whose pid is alive is never taken over. Remove `data/omop-nightly/lock` by hand only after confirming no run is
+  active (`ps`, `docker ps`).
+- Reprocessing by version needs no flag: a new `PRIVACY_POLICY_VERSION` or an accepted NER build changes the notes' hashes,
+  so the next `plan` lists them in `notesToProtect`. There is no retry loop: a failed night is a failed night and the
+  previous safe generation stays until the next window.
+
 ## Local execution
 
 Start the shared PostgreSQL database and install the pinned CDM schema:
@@ -171,5 +231,6 @@ Two suites need a real service and are skipped otherwise:
 Read-access lockdown of the legacy tables and the dedicated read role; the
 same-transaction revocation of a sensitive change in the clinical record; the
 extended cadastro (initials, social name); the independent recall evaluation of
-the policy; the nightly orchestrator (step 5); the restricted views and the MCP
-contract change (step 6); `MEASUREMENT` (steps 7 to 9).
+the policy; scheduling the nightly job on the server and measuring it on the target
+CPU (step 5, authorization needed); the restricted views and the MCP contract change
+(step 6); `MEASUREMENT` (steps 7 to 9).

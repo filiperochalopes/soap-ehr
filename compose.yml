@@ -48,11 +48,14 @@ services:
   soap-ehr-ner:
     # Person-name detection (BERTimbau + NoHarm, ONNX on CPU). Own image, built from ./ner; the model files are
     # downloaded and hash-checked at build time, so the container needs no internet and has none (network `ner`).
-    # No published port, no database access: the app is the only client. See ner/README.md.
+    # No published port, no database access: its only client is the OMOP ETL. See ner/README.md.
+    # Not resident: scripts/omop-nightly.sh starts it only when there is text to protect and stops it afterwards, so
+    # `docker compose up -d` leaves it off (naming it explicitly starts it) and it never restarts by itself.
+    profiles: ["ner"]
     build:
       context: ./ner
     container_name: soap-ehr-ner
-    restart: unless-stopped
+    restart: "no"
     mem_limit: 1g
     cpus: 2
     read_only: true
@@ -65,6 +68,30 @@ services:
         max-file: "3"
     networks:
       - ner
+
+  soap-ehr-etl:
+    # One-shot OMOP job, driven by scripts/omop-nightly.sh (`docker compose run`, never `up`). Own image stage with tsx
+    # and the ETL sources; no published port and no Docker socket. Reaches the database and the NER service only.
+    profiles: ["etl"]
+    build:
+      context: .
+      target: etl
+    restart: "no"
+    mem_limit: 1g
+    cpus: 1
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - data
+      - ner
+    depends_on:
+      soap-ehr-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      OMOP_DATABASE_URL: ${OMOP_DATABASE_URL:?OMOP_DATABASE_URL must be set}
+      NER_SERVICE_URL: ${NER_SERVICE_URL:-http://soap-ehr-ner:8080}
 
   soap-ehr:
     build:
