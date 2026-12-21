@@ -14,7 +14,7 @@
 | 4 | **Em andamento** · núcleo entregue em 20/12 (ver [registro](#registro-da-etapa-4)); faltam bloqueio do legado, revogação na transação, cadastro ampliado e avaliação independente | [OMOP único](#etapa-4) reconstruído e verificado em base sintética, antes de conceder leitura | 2 |
 | 5 | **Em andamento** · orquestrador entregue em 21/12 e provado em Docker local (ver [registro](#registro-da-etapa-5)); faltam agendar, medir na CPU de destino e ligar o alerta, que exigem autorização | [Job noturno](#etapa-5) idempotente, sem NER residente por necessidade do MCP | 4 |
 | 6 | Pendente | [MCP de leitura](#etapa-6) sobre notas protegidas, sem acesso clínico identificado | 4–5 |
-| 7 | Pendente | [Contrato de revisão](#etapa-7) e decisões auditáveis, sem cadastro paralelo de medidas | Após 6; testar com observações sintéticas, ativar junto com 8 |
+| 7 | **Núcleo entregue** em 21/12 (ver [registro](#registro-da-etapa-7)); a ação na interface só liga com a 8 | [Contrato de revisão](#etapa-7) e decisões auditáveis, sem cadastro paralelo de medidas | Testado com observações sintéticas; ativar junto com 8 |
 | 8 | Pendente | [openEHR e extração](#etapa-8) estruturados, processamento diário, histórico e IMC | 1, 7 |
 | 9 | Pendente | [FHIR, OMOP e MCP](#etapa-9) projetam as mesmas medidas, origem e revisão | 4, 6, 7, 8 |
 | 10 | Pendente | [Gráficos e conferência](#etapa-10) no histórico real da aplicação, testes de ponta a ponta | 7–9 |
@@ -221,6 +221,44 @@ Cada item do **Aceite 4** tem teste: base nova e atualizada (esquema aplicado du
 - [ ] Verificar altera estado e versão da projeção, não cria outra observação ou consulta. Rejeitar elimina de séries, últimas medidas, resumos, busca ativa e cálculos, com revogação imediata nas visões. Reprocessamento não apaga decisões, nem ressuscita rejeições pela mera troca da versão do extrator.
 
 **Aceite 7:** ausência de revisão por tempo indefinido continua visível. Abrir, fechar e navegar não gravam. Duas sessões com decisões incompatíveis têm um vencedor e um conflito. Não há revisão entre pacientes, sem privilégio, com evidência divergente ou após substituição. Queda entre evento e auditoria reverte ambos. O médico autorizado que não escreveu a nota pode conferir.
+
+### Registro da etapa 7
+
+**Base:** `cb5c9fa` na branch `feat/v0.4-ner-service`. Execução de 21/12/2026, só em PostgreSQL 17 descartável local; a migration não foi aplicada em nenhum outro banco.
+
+**Entregue (7.1 e o serviço do 7.2):**
+
+- **Tabela `ExtractionReview`** (migration aditiva `20261221000000_extraction_review`): só eventos de decisão (versão da composição, ID lógico da observação, revisão sequencial, decisão, revisor, chave de repetição, instante do servidor). Sem valor, trecho, evidência nem cópia do conteúdo. Unicidade por alvo e revisão e por revisor e chave. CHECK em `decision` e `revision`, e um gatilho que **recusa UPDATE e DELETE**: a trilha é só de acréscimo também no banco. Reversão documentada na própria migration.
+- **Identidade da observação:** o `uid.value` do `OBSERVATION` dentro da composição, atribuído pelo prontuário. Nunca índice, título nem código do arquétipo.
+- **Estado único** (`app/lib/enrichment/review.ts`): sem evento = `unverified`; senão, o último evento (`verified` ou `rejected`). O estado não é gravado no conteúdo. `resolveReviewStates` lê o estado de muitos pontos em **uma consulta**, só leitura.
+- **Decisão** (`app/lib/enrichment/review.server.ts`), numa transação com a auditoria:
+  - atores: só sessão `full` de profissional ativo (tokens `reminders`, `report` e `agent` são recusados); o ator, o paciente efetivo e o horário vêm do servidor;
+  - paciente: versão de outro paciente = `not_found` (não revela existência); paciente fundido e destino são o mesmo;
+  - versão substituída = `superseded`; observação inexistente = `observation_not_found`;
+  - concorrência: trava consultiva por alvo; `expectedRevision` defasada = `conflict` com o estado atual (a interface recarrega só aquele ponto); repetir a decisão corrente = `unchanged`;
+  - repetição: a mesma chave devolve o resultado original, sem novo evento nem nova auditoria; a chave reutilizada para outro pedido = `idempotency_conflict`;
+  - retificação (verificar depois de rejeitar e o inverso) é um novo evento; nenhum é apagado;
+  - qualquer revisor autorizado pode conferir, não só o autor da nota.
+
+**Evidência (21/12/2026):**
+
+| Prova | Resultado |
+| --- | --- |
+| Testes puros (estado, identidade, validação do pedido) | 11 passam |
+| Integração contra PostgreSQL 17 real (15 testes: verificar, repetir, corrida com sobreposição forçada, conflito, retificação, outro paciente, paciente fundido, versão substituída, escopo e ativo, auditoria atômica, trilha imutável por SQL, leitura em lote sem escrita) | passam |
+| Migration | aplicada **do zero e como atualização** de um banco na versão anterior; sem divergência com o `schema.prisma` |
+| Mutantes | 23 aplicados um a um; 3 sobreviveram na primeira rodada (corrida sem sobreposição real, repetição com outra revisão esperada, auditoria fora da transação), foram cobertos e a rodada final terminou com **0 sobreviventes** |
+| `pnpm run test` | padrão: 490 testes, 443 passam, 47 ignorados (opt-in), 0 falham. Com o banco descartável: 470 passam, 20 ignorados, 0 falham. `typecheck` e `build` passam |
+
+**Fora desta fatia, de propósito:**
+
+- **Rota e botões** (Verificar e Rejeitar): o plano manda ligar a escrita só com a etapa 8 e a interface na 10. O serviço já recebe `ReviewRequest` validado; a rota precisa de sessão (`requireUserSession`), checagem de origem e o mapeamento dos códigos para HTTP (`conflict` e `unchanged` e `idempotency_conflict` = 409, `not_found` = 404, `forbidden` = 403, `invalid` = 400, `superseded` = 409).
+- **Leitor do valor e da proveniência**, template de enriquecimento e extensão do RM (`DV_QUANTITY`, `uid` no schema Zod): etapa 8. A 7 só fixou a convenção do `uid`.
+- **Vigência da fonte:** o serviço recusa uma versão substituída, mas **não relê a nota de origem**. Se a nota for retificada, a composição de enriquecimento só fica substituída quando o processamento da 8 rodar; a 8 deve fechar essa janela revalidando a versão de origem e o `contentHash` na transação de decisão.
+- **Revogação nas visões do OMOP** e a invalidação do IMC dependente: a decisão já vale na leitura imediatamente (o estado vem da trilha), mas a revogação física depende do controle de vigência da etapa 4 (parte pendente) e do cálculo da 8 e da 9.
+- **Código de motivo da rejeição:** não incluído (o plano diz "se necessário"); a coluna entra depois por migration aditiva, se a clínica quiser.
+
+**Decisão pendente com você:** quem pode revisar. Implementei o padrão conservador: qualquer profissional ativo com sessão completa, inclusive quem não escreveu a nota, e nunca `agent`, `report` ou `reminders`. Se existir um papel mais restrito (por exemplo só o autor ou certas especialidades), é uma mudança pequena em `recordExtractionReview`.
 
 ## Etapa 8
 
