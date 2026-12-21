@@ -79,9 +79,27 @@ function fold(text: string) {
   return { folded, starts, ends };
 }
 
-function replaceRecordNames(text: string, dictionary: Map<string, Label>): string {
+export type LabelledSpan = { start: number; end: number; label: string };
+
+/** Ranges of identifiers with a fixed shape (CPF, CNS, phone, e-mail), in the coordinates of `text`. */
+export function findPatternSpans(text: string): LabelledSpan[] {
+  const spans: LabelledSpan[] = [];
+  for (const pattern of [EMAIL_RE, CPF_RE, CNS_RE, PHONE_RE]) {
+    for (const match of text.matchAll(pattern)) {
+      spans.push({ start: match.index, end: match.index + match[0].length, label: "[REMOVIDO]" });
+    }
+  }
+  return spans;
+}
+
+/** Ranges of the record's own names, in the coordinates of `text`. */
+export function findRecordNameSpans(text: string, names: RecordNames): LabelledSpan[] {
+  return recordNameHits(text, buildDictionary(names));
+}
+
+function recordNameHits(text: string, dictionary: Map<string, Label>): Array<{ start: number; end: number; label: Label }> {
   if (!dictionary.size) {
-    return text;
+    return [];
   }
 
   const { folded, starts, ends } = fold(text);
@@ -103,8 +121,12 @@ function replaceRecordNames(text: string, dictionary: Map<string, Label>): strin
     }
   }
 
+  return hits;
+}
+
+function replaceRecordNames(text: string, dictionary: Map<string, Label>): string {
   let result = text;
-  for (const hit of hits.reverse()) {
+  for (const hit of recordNameHits(text, dictionary).reverse()) {
     result = result.slice(0, hit.start) + hit.label + result.slice(hit.end);
   }
   return result;

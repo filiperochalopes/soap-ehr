@@ -69,6 +69,7 @@ services:
       CHOKIDAR_USEPOLLING: "true"
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
       OMOP_DATABASE_URL: ${OMOP_DATABASE_URL:?OMOP_DATABASE_URL must be set}
+      NER_SERVICE_URL: ${NER_SERVICE_URL:-http://soap-ehr-ner:8080}
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
