@@ -258,7 +258,7 @@ Cada item do **Aceite 4** tem teste: base nova e atualizada (esquema aplicado du
 - **Revogação nas visões do OMOP** e a invalidação do IMC dependente: a decisão já vale na leitura imediatamente (o estado vem da trilha), mas a revogação física depende do controle de vigência da etapa 4 (parte pendente) e do cálculo da 8 e da 9.
 - **Código de motivo da rejeição:** não incluído (o plano diz "se necessário"); a coluna entra depois por migration aditiva, se a clínica quiser.
 
-**Decisão pendente com você:** quem pode revisar. Implementei o padrão conservador: qualquer profissional ativo com sessão completa, inclusive quem não escreveu a nota, e nunca `agent`, `report` ou `reminders`. Se existir um papel mais restrito (por exemplo só o autor ou certas especialidades), é uma mudança pequena em `recordExtractionReview`.
+**Decisão (confirmada em 23/12/2026):** qualquer profissional ativo com sessão completa pode revisar, inclusive quem não escreveu a nota, porque a conferência é fácil. `agent`, `report` e `reminders` nunca revisam. É o que o serviço já implementa.
 
 ## Etapa 8
 
