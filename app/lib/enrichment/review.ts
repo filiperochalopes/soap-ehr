@@ -30,41 +30,15 @@ export function deriveReviewState(events: readonly ReviewEvent[]): ObservationRe
   return latest ? { decidedAt: latest.decidedAt, revision: latest.revision, state: latest.decision } : UNREVIEWED;
 }
 
-/** Key of one observation of one composition version. The version id has a fixed length, so the join is unambiguous. */
-export function reviewKey(compositionVersionId: string, observationId: string) {
-  return `${compositionVersionId}:${observationId}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Whether the composition holds an OBSERVATION whose logical id (`uid.value`) is `observationId`. The identity is that
- * id, assigned by the record: never an array index, a title or an archetype code. Reads raw JSON and never throws.
- */
-export function hasObservation(content: unknown, observationId: string): boolean {
-  if (!isRecord(content) || !Array.isArray(content.content)) {
-    return false;
-  }
-  return content.content.some(
-    (section) =>
-      isRecord(section) &&
-      Array.isArray(section.items) &&
-      section.items.some(
-        (entry) =>
-          isRecord(entry) && entry._type === "OBSERVATION" && isRecord(entry.uid) && entry.uid.value === observationId,
-      ),
-  );
-}
-
 export type ReviewFailureCode =
   | "conflict" // somebody decided first: the caller's expected revision is stale
   | "forbidden"
   | "idempotency_conflict" // the key was already used for a different request
   | "invalid"
+  | "not_reviewable" // a calculated value: what is reviewed are its inputs
   | "not_found" // also for another patient's version: existence is not disclosed
   | "observation_not_found"
+  | "source_changed" // the note it was read from was corrected: the evidence on screen no longer stands
   | "superseded" // the version was replaced; its observations are no longer reviewable
   | "unchanged"; // the requested decision is already the current one
 

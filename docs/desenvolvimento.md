@@ -169,6 +169,7 @@ docker compose -f compose.yml -f compose.dev.yml up --build
 
 - `DATABASE_URL`: V2 runtime connection string used by Prisma Client
 - `OMOP_DATABASE_URL`: ETL connection to the same PostgreSQL database; OMOP uses separate schemas
+- `ENRICHMENT_ENABLED`: `true` reads the measurements of each SOAP note right after it is saved ([enrichment.md](enrichment.md)); default `false`
 - `NER_SERVICE_URL`: address of the internal person-name service (`ner/`), a plain `http(s)` origin on the compose `ner` network; read only by the OMOP ETL, default `http://soap-ehr-ner:8080`
 - `APP_PORT`: host port published for the web app in Docker Compose
 - `APP_URL`: external base URL used in generated docs and examples

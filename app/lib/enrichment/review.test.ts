@@ -3,9 +3,7 @@ import test from "node:test";
 
 import {
   deriveReviewState,
-  hasObservation,
   parseReviewRequest,
-  reviewKey,
   ReviewFailure,
   UNREVIEWED,
   type ReviewEvent,
@@ -35,41 +33,6 @@ test("a rejection can be rectified by a later verification, and the other way ro
 
 test("a single verification", () => {
   assert.deepEqual(deriveReviewState([event(1, "verified")]), { decidedAt: T1, revision: 1, state: "verified" });
-});
-
-const composition = (uid: unknown, type = "OBSERVATION") => ({
-  content: [{ items: [{ _type: type, uid: { value: uid } }] }],
-});
-
-test("an observation is found by its logical id, in any section", () => {
-  const content = {
-    content: [
-      { items: [{ _type: "OBSERVATION", uid: { value: "obs-a" } }] },
-      { items: [{ _type: "EVALUATION" }, { _type: "OBSERVATION", uid: { value: "obs-b" } }] },
-    ],
-  };
-  assert.equal(hasObservation(content, "obs-a"), true);
-  assert.equal(hasObservation(content, "obs-b"), true);
-  assert.equal(hasObservation(content, "obs-c"), false);
-});
-
-test("only an OBSERVATION counts, and only through its uid", () => {
-  assert.equal(hasObservation(composition("x", "EVALUATION"), "x"), false);
-  assert.equal(hasObservation({ content: [{ items: [{ _type: "OBSERVATION", archetype_node_id: "x" }] }] }, "x"), false);
-  assert.equal(hasObservation({ content: [{ items: [{ _type: "OBSERVATION", name: { value: "x" } }] }] }, "x"), false);
-  assert.equal(hasObservation(composition(0), "0"), false, "ids are compared as strings, never coerced");
-});
-
-test("malformed content never throws and never matches", () => {
-  for (const content of [null, undefined, "text", 7, [], {}, { content: "x" }, { content: [null] }, { content: [{ items: "x" }] }, { content: [{ items: [null, 3] }] }]) {
-    assert.equal(hasObservation(content, "obs"), false);
-  }
-});
-
-test("the key joins the version and the observation", () => {
-  const version = "11111111-1111-4111-8111-111111111111";
-  assert.equal(reviewKey(version, "obs-1"), `${version}:obs-1`);
-  assert.notEqual(reviewKey(version, "obs-1"), reviewKey(version, "obs-2"));
 });
 
 const valid = {

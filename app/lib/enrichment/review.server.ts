@@ -2,20 +2,20 @@
  * Records and reads the human review of extracted observations (step 7 of the v0.4 plan).
  *
  * One decision is one append-only event, written in the same transaction as its audit row. It confirms the transcription
- * of a value, never changes the value, and is bound to the composition version the clinician actually saw.
+ * of a value, never changes the value, and is recorded on the composition version the clinician actually saw. It holds
+ * for as long as that observation does: an id only survives into a later version when evidence and value are the same.
  */
-import { createHash } from "node:crypto";
-
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 import { writeAuditLog } from "~/lib/audit.server";
 import { scopeAllows } from "~/lib/auth-scope";
+import { compositionNarrativeSections, compositionSchema } from "~/lib/ehr/rm";
+import { ENRICHMENT_TEMPLATE_ID, readEnrichmentComposition, type ExtractedMeasurement } from "~/lib/ehr/templates/enrichment.server";
 import { resolveCurrentPatient } from "~/lib/patients.server";
 import { prisma } from "~/lib/prisma.server";
+import { lockEnrichment } from "./enrich.server";
 import {
   deriveReviewState,
-  hasObservation,
-  reviewKey,
   ReviewFailure,
   UNREVIEWED,
   type ObservationReview,
@@ -35,8 +35,6 @@ export type ReviewResult = {
   review: ObservationReview;
 };
 
-export type ReviewTarget = { compositionVersionId: string; observationId: string };
-
 type ReviewOptions = { audit?: typeof writeAuditLog; db?: PrismaClient };
 
 /** A stored row as an event; the table's CHECK already refuses any other decision, so this is a type guard. */
@@ -47,10 +45,15 @@ function toEvent(row: { decidedAt: Date; decision: string; revision: number }): 
   return { decidedAt: row.decidedAt, decision: row.decision, revision: row.revision };
 }
 
-/** Serializes concurrent decisions on one observation; the lock is released with the transaction. */
-async function lockTarget(tx: Prisma.TransactionClient, target: ReviewTarget) {
-  const digest = createHash("sha256").update(reviewKey(target.compositionVersionId, target.observationId)).digest().readBigInt64BE(0);
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${digest})`;
+/** Whether the note version the reading came from is still current and unchanged, and still has that range. */
+async function evidenceStands(tx: Prisma.TransactionClient, { evidence, sourceHash, sourceVersionId }: ExtractedMeasurement) {
+  const source = await tx.compositionVersion.findFirst({
+    select: { content: true },
+    where: { contentHash: sourceHash, followingVersions: { none: {} }, id: sourceVersionId },
+  });
+  const parsed = compositionSchema.safeParse(source?.content);
+  const section = parsed.success && compositionNarrativeSections(parsed.data).find((item) => item.nodeId === evidence.nodeId);
+  return Boolean(section) && evidence.start < evidence.end && evidence.end <= (section || { text: "" }).text.length;
 }
 
 export async function recordExtractionReview(
@@ -69,7 +72,14 @@ export async function recordExtractionReview(
     if (!reviewer?.isActive) {
       throw new ReviewFailure("forbidden");
     }
-    await lockTarget(tx, request);
+    const target = await tx.compositionVersion.findUnique({
+      select: { versionedCompositionId: true },
+      where: { id: request.compositionVersionId },
+    });
+    if (!target) {
+      throw new ReviewFailure("not_found");
+    }
+    await lockEnrichment(tx, target.versionedCompositionId); // everything below is read after it: no version or decision can slip in
 
     const repeated = await tx.extractionReview.findUnique({
       where: { reviewerUserId_idempotencyKey: { idempotencyKey: request.idempotencyKey, reviewerUserId: actor.userId } },
@@ -90,6 +100,7 @@ export async function recordExtractionReview(
       select: {
         content: true,
         followingVersions: { select: { id: true }, take: 1 },
+        templateId: true,
         versionedComposition: { select: { ehr: { select: { patientId: true } } } },
       },
       where: { id: request.compositionVersionId },
@@ -107,13 +118,23 @@ export async function recordExtractionReview(
     if (version.followingVersions.length > 0) {
       throw new ReviewFailure("superseded");
     }
-    if (!hasObservation(version.content, request.observationId)) {
+    const measurement =
+      version.templateId === ENRICHMENT_TEMPLATE_ID
+        ? readEnrichmentComposition(version.content).find((item) => item.id === request.observationId)
+        : undefined;
+    if (!measurement) {
       throw new ReviewFailure("observation_not_found");
+    }
+    if (measurement.origin !== "text-extraction") {
+      throw new ReviewFailure("not_reviewable");
+    }
+    if (!(await evidenceStands(tx, measurement))) {
+      throw new ReviewFailure("source_changed");
     }
 
     const latest = await tx.extractionReview.findFirst({
       orderBy: { revision: "desc" },
-      where: { compositionVersionId: request.compositionVersionId, observationId: request.observationId },
+      where: { observationId: request.observationId },
     });
     const current = latest ? deriveReviewState([toEvent(latest)]) : UNREVIEWED;
     if (current.revision !== request.expectedRevision) {
@@ -155,32 +176,23 @@ export async function recordExtractionReview(
 }
 
 /**
- * The state of many observations in one query, for every reader that shows or projects them. Every target gets an entry:
- * one nobody decided on is `unverified`. Read-only.
+ * The state of many observations in one query, for every reader that shows or projects them. Every id gets an entry: one
+ * nobody decided on is `unverified`. Read-only.
  */
 export async function resolveReviewStates(
-  targets: readonly ReviewTarget[],
+  observationIds: readonly string[],
   db: ReviewClient = prisma,
 ): Promise<Map<string, ObservationReview>> {
-  const states = new Map<string, ObservationReview>(
-    targets.map((target) => [reviewKey(target.compositionVersionId, target.observationId), UNREVIEWED]),
-  );
-  if (targets.length === 0) {
+  const states = new Map<string, ObservationReview>(observationIds.map((id) => [id, UNREVIEWED]));
+  if (states.size === 0) {
     return states;
   }
-  const rows = await db.extractionReview.findMany({
-    orderBy: { revision: "asc" },
-    where: { compositionVersionId: { in: [...new Set(targets.map((target) => target.compositionVersionId))] } },
-  });
   const events = new Map<string, ReviewEvent[]>();
-  for (const row of rows) {
-    const key = reviewKey(row.compositionVersionId, row.observationId);
-    if (states.has(key)) {
-      events.set(key, [...(events.get(key) ?? []), toEvent(row)]);
-    }
+  for (const row of await db.extractionReview.findMany({ where: { observationId: { in: [...states.keys()] } } })) {
+    events.set(row.observationId, [...(events.get(row.observationId) ?? []), toEvent(row)]);
   }
-  for (const [key, list] of events) {
-    states.set(key, deriveReviewState(list));
+  for (const [id, list] of events) {
+    states.set(id, deriveReviewState(list));
   }
   return states;
 }

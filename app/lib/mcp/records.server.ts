@@ -7,6 +7,8 @@
 import type { Prisma } from "@prisma/client";
 
 import { compositionNarrativeSections, compositionSchema } from "~/lib/ehr/rm";
+import { NARRATIVE_TEMPLATE_ID } from "~/lib/ehr/templates/narrative";
+import { NOTE_TEMPLATE_IDS } from "~/lib/ehr/templates/notes";
 import { SOAP_NODE_IDS, SOAP_TEMPLATE_ID } from "~/lib/ehr/templates/soap";
 import { patientAndMergedIds } from "~/lib/mcp/patient-lookup.server";
 import type { AgendaRepo } from "~/lib/mcp/tools/listar-agenda";
@@ -52,11 +54,11 @@ export const prismaRecords: RecordsRepo = {
   },
 
   async list(patientId, { kind, from, to, after, limit }) {
-    const and: Prisma.CompositionVersionWhereInput[] = [];
+    const and: Prisma.CompositionVersionWhereInput[] = [{ templateId: { in: NOTE_TEMPLATE_IDS } }];
     if (kind === "soap") {
       and.push({ templateId: SOAP_TEMPLATE_ID });
     } else if (kind === "narrative") {
-      and.push({ templateId: { not: SOAP_TEMPLATE_ID } });
+      and.push({ templateId: NARRATIVE_TEMPLATE_ID });
     }
     if (from || to) {
       and.push({ encounteredAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } });

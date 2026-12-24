@@ -5,6 +5,7 @@
  */
 import type { Prisma } from "@prisma/client";
 
+import { NOTE_TEMPLATE_IDS } from "~/lib/ehr/templates/notes";
 import type { LookupPatient, PatientLookupRepo } from "~/lib/mcp/tools/localizar-paciente";
 import { prisma } from "~/lib/prisma.server";
 import { searchActivePatientIds, sortByIdOrder } from "~/lib/patients.server";
@@ -36,6 +37,7 @@ async function withRecordStats(
       const stats = await prisma.compositionVersion.aggregate({
         where: {
           followingVersions: { none: {} },
+          templateId: { in: NOTE_TEMPLATE_IDS },
           versionedComposition: { ehr: { patientId: { in: await patientAndMergedIds(patient.id) } } },
         },
         _count: { _all: true },

@@ -8,6 +8,11 @@ import {
   SOAP_TEMPLATE_ID,
 } from "~/lib/ehr/templates/soap";
 import {
+  ENRICHMENT_ARCHETYPE_ID,
+  ENRICHMENT_OPERATIONAL_TEMPLATE,
+  ENRICHMENT_TEMPLATE_ID,
+} from "~/lib/ehr/templates/enrichment.server";
+import {
   NARRATIVE_OPERATIONAL_TEMPLATE,
   NARRATIVE_TEMPLATE_ID,
 } from "~/lib/ehr/templates/narrative";
@@ -78,4 +83,35 @@ export async function ensureClinicalKnowledge(db: KnowledgeClient) {
       update: data,
     });
   }
+}
+
+/**
+ * Registers the enrichment template. Kept apart from `ensureClinicalKnowledge`, which runs inside the transaction that
+ * saves a note: nothing about the enrichment may be able to fail a save.
+ */
+export async function ensureEnrichmentKnowledge(db: KnowledgeClient) {
+  const archetype = {
+    concept: "Report",
+    contentHash: hashJson(ENRICHMENT_OPERATIONAL_TEMPLATE.archetype),
+    definition: ENRICHMENT_OPERATIONAL_TEMPLATE.archetype,
+    rmType: "COMPOSITION",
+  };
+  await db.archetypeDefinition.upsert({
+    where: { id: ENRICHMENT_ARCHETYPE_ID },
+    create: { id: ENRICHMENT_ARCHETYPE_ID, ...archetype },
+    update: archetype,
+  });
+  const template = {
+    active: true,
+    contentHash: hashJson(ENRICHMENT_OPERATIONAL_TEMPLATE),
+    name: ENRICHMENT_OPERATIONAL_TEMPLATE.name,
+    operationalTemplate: ENRICHMENT_OPERATIONAL_TEMPLATE,
+    rootArchetypeId: ENRICHMENT_ARCHETYPE_ID,
+    version: ENRICHMENT_OPERATIONAL_TEMPLATE.version,
+  };
+  await db.templateDefinition.upsert({
+    where: { id: ENRICHMENT_TEMPLATE_ID },
+    create: { id: ENRICHMENT_TEMPLATE_ID, ...template },
+    update: template,
+  });
 }
