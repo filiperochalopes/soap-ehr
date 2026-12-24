@@ -1295,7 +1295,7 @@ export default function SoapRoute() {
         left={editorPanel}
         right={
           <PluginsPanel
-            history={<HistoryPanel notes={previousNotes} timeZone={timeZone} />}
+            history={<HistoryPanel key={patient.id} notes={previousNotes} patientId={patient.id} timeZone={timeZone} />}
             onClose={() => setPanelOpen(false)}
             onTabChange={setPluginsTab}
             open={panelOpen}

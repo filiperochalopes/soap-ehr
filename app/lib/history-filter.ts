@@ -60,3 +60,17 @@ export function filterHistory<T extends HistoryNote>(notes: T[], filter: History
 
   return result;
 }
+
+/**
+ * The filtered history, plus the one section a selected measurement came from when the filter hides it. The filter itself
+ * does not change, so closing the measurement brings back exactly what was there.
+ */
+export function revealSection<T extends HistoryNote>(notes: T[], filter: HistoryFilter, target: { nodeId: string; noteId: string } | null): T[] {
+  return notes.flatMap((note) => {
+    const [visible] = filterHistory([note], filter);
+    if (!target || note.id !== target.noteId || visible?.sections.some((section) => section.nodeId === target.nodeId)) {
+      return visible ? [visible] : [];
+    }
+    return [{ ...note, sections: note.sections.filter((section) => section.nodeId === target.nodeId || visible?.sections.includes(section)) }];
+  });
+}

@@ -23,6 +23,7 @@ import {
   type Measurement,
 } from "~/lib/ehr/templates/enrichment.server";
 import { SOAP_NODE_IDS, SOAP_TEMPLATE_ID } from "~/lib/ehr/templates/soap";
+import { patientAndMergedIds } from "~/lib/mcp/patient-lookup.server";
 import { prisma } from "~/lib/prisma.server";
 import { ENRICHMENT_RULES, planEnrichment, stableUuid, type EnrichmentPlan } from "./plan.server";
 
@@ -229,6 +230,22 @@ export async function enrichNote(noteVersionId: string, options: { apply: boolea
     }
     return { outcome: "failed" };
   }
+}
+
+/** Notes of a patient that the current rules have not read yet, or could not read. */
+export async function countUnreadNotes(patientId: number) {
+  const current = {
+    followingVersions: { none: {} },
+    templateId: SOAP_TEMPLATE_ID,
+    versionedComposition: { ehr: { patientId: { in: await patientAndMergedIds(patientId) } } },
+  };
+  const [pending, failed] = await Promise.all([
+    prisma.compositionVersion.count({
+      where: { ...current, OR: [{ enrichmentMark: null }, { enrichmentMark: { rulesVersion: { not: ENRICHMENT_RULES } } }] },
+    }),
+    prisma.compositionVersion.count({ where: { ...current, enrichmentMark: { outcome: "failed", rulesVersion: ENRICHMENT_RULES } } }),
+  ]);
+  return { failed, pending };
 }
 
 /** Current SOAP notes never processed with these rules, or that failed fewer times than the limit. */

@@ -1,14 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   ALL_SECTIONS_ON,
-  filterHistory,
+  revealSection,
   soapLetter,
   toggleSection,
   type HistoryToggle,
 } from "~/lib/history-filter";
 import type { ClinicalHistoryItem } from "~/components/clinical-history";
+import { useToast } from "~/components/toast";
+import { MeasurementsSection } from "~/components/workspace/measurements-section";
+import { evidenceIn, type MeasurementView } from "~/lib/enrichment/series";
+import { useMeasurements } from "~/lib/enrichment/use-measurements";
 import { cn, formatDateTime } from "~/lib/utils";
 
 const TOGGLES: Array<{ key: HistoryToggle; label: string; titleKey: string }> = [
@@ -19,15 +23,57 @@ const TOGGLES: Array<{ key: HistoryToggle; label: string; titleKey: string }> = 
   { key: "narrative", label: "+", titleKey: "history.narratives" },
 ];
 
-/** Linha do tempo do paciente com o filtro [S] [O] [A] [P] [+]. Todos ligados por padrão; `+` são as notas narrativas. */
-export function HistoryPanel(props: { notes: ClinicalHistoryItem[]; timeZone: string }) {
+/**
+ * Medidas do paciente e linha do tempo com o filtro [S] [O] [A] [P] [+]. Todos ligados por padrão; `+` são as notas
+ * narrativas. As medidas são carregadas à parte: uma falha nelas não afeta o histórico nem o texto em edição.
+ */
+export function HistoryPanel(props: { notes: ClinicalHistoryItem[]; patientId: number; timeZone: string }) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState(ALL_SECTIONS_ON);
-  const visible = useMemo(() => filterHistory(props.notes, filter), [props.notes, filter]);
+  const { showToast } = useToast();
+  const measurements = useMeasurements(props.patientId, props.notes.map((note) => note.id).join());
+  const [highlight, setHighlight] = useState<MeasurementView | null>(null);
+  const [scrollTo, setScrollTo] = useState(0);
+  const markRef = useRef<HTMLElement>(null);
+  const target = useMemo(
+    () => (highlight?.evidence ? { nodeId: highlight.evidence.nodeId, noteId: highlight.sourceVersionId } : null),
+    [highlight],
+  );
+  const visible = useMemo(() => revealSection(props.notes, filter, target), [props.notes, filter, target]);
+  const evidence = highlight ? evidenceIn(props.notes, highlight) : null;
+
+  useEffect(() => {
+    if (scrollTo) {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      markRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+      markRef.current?.focus({ preventScroll: true });
+    }
+  }, [scrollTo]);
+
+  const { data } = measurements;
+  const showMeasurements = measurements.failed || Boolean(data && (data.enabled || data.measurements.length || data.incomplete));
 
   return (
-    <div className="pt-4">
-      <div className="flex items-center">
+    <div>
+      {showMeasurements ? (
+        <MeasurementsSection
+          data={data ?? { incomplete: 0, measurements: [], pending: 0 }}
+          failed={measurements.failed}
+          notes={props.notes}
+          onHighlight={(item, reveal) => {
+            setHighlight(item);
+            if (reveal) {
+              setScrollTo((count) => count + 1);
+            }
+          }}
+          onNotice={(message, tone) => showToast({ message, tone })}
+          onReload={() => void measurements.reload()}
+          review={measurements.review}
+          timeZone={props.timeZone}
+          waiting={measurements.waiting}
+        />
+      ) : null}
+      <div className="flex items-center pt-4">
         <p className="font-mono text-sm uppercase tracking-widest text-term-muted">{t("history.title")}</p>
         <div aria-label={t("history.filter")} className="ml-auto flex gap-1" role="group">
           {TOGGLES.map((toggle) => (
@@ -67,7 +113,19 @@ export function HistoryPanel(props: { notes: ClinicalHistoryItem[]; timeZone: st
                     <dt className="w-4 shrink-0 font-mono text-term-muted">
                       {note.kind === "soap" ? (soapLetter(section.nodeId) ?? "·") : "+"}
                     </dt>
-                    <dd className="whitespace-pre-wrap">{section.text}</dd>
+                    <dd className="whitespace-pre-wrap">
+                      {evidence && target?.noteId === note.id && target.nodeId === section.nodeId ? (
+                        <>
+                          {evidence.before}
+                          <mark className="rounded bg-term-accent text-term-accent-ink" ref={markRef} tabIndex={-1}>
+                            {evidence.mark}
+                          </mark>
+                          {evidence.after}
+                        </>
+                      ) : (
+                        section.text
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>

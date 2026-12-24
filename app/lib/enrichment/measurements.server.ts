@@ -29,12 +29,29 @@ export async function currentSources(measurements: readonly Measurement[], db: P
   return (measurement: Measurement) => hashes.get(measurement.sourceVersionId) === measurement.sourceHash;
 }
 
+/**
+ * A blood test copied from note to note is one result. Of its copies only one is returned, a verified one if there is
+ * any; rejecting a copy withdraws all of them, because the same value of the same day would only come back.
+ */
+function withoutCopies(readings: ReadonlyArray<{ item: CurrentMeasurement; rejected: boolean }>) {
+  const groups = new Map<string, Array<{ item: CurrentMeasurement; rejected: boolean }>>();
+  for (const reading of readings) {
+    const { effectiveAt, id, kind, timeBasis, values } = reading.item;
+    const key = timeBasis === "document-date" ? JSON.stringify([kind, effectiveAt, values.map((value) => value.value)]) : id;
+    groups.set(key, [...(groups.get(key) ?? []), reading]);
+  }
+  return [...groups.values()].flatMap((copies) =>
+    copies.some((copy) => copy.rejected) ? [] : [(copies.find((copy) => copy.item.reviewState === "verified") ?? copies[0]!).item],
+  );
+}
+
 export async function getPatientMeasurements(patientId: number): Promise<{
   measurements: CurrentMeasurement[];
   /** Enrichments that could not be read. Not zero means the series may be incomplete, and has to be said. */
   unreadable: number;
 }> {
   const versions = await prisma.compositionVersion.findMany({
+    orderBy: [{ encounteredAt: "asc" }, { id: "asc" }],
     select: { content: true, id: true },
     where: {
       followingVersions: { none: {} },
@@ -54,13 +71,16 @@ export async function getPatientMeasurements(patientId: number): Promise<{
 
   const all = stored.map(({ measurement }) => measurement);
   const [isCurrent, reviews] = await Promise.all([currentSources(all), resolveReviewStates(all.map((item) => item.id))]);
-  const inForce = new Map<string, CurrentMeasurement>();
-  for (const { compositionVersionId, measurement } of stored) {
-    const review = reviews.get(measurement.id) ?? UNREVIEWED;
-    if (measurement.origin === "text-extraction" && isCurrent(measurement) && review.state !== "rejected") {
-      inForce.set(measurement.id, { ...measurement, compositionVersionId, review, reviewState: review.state });
+  const readings = stored.flatMap(({ compositionVersionId, measurement }) => {
+    if (measurement.origin !== "text-extraction" || !isCurrent(measurement)) {
+      return [];
     }
-  }
+    const review = reviews.get(measurement.id) ?? UNREVIEWED;
+    const rejected = review.state === "rejected";
+    const reviewState = review.state === "verified" ? ("verified" as const) : ("unverified" as const);
+    return [{ item: { ...measurement, compositionVersionId, review, reviewState }, rejected }];
+  });
+  const inForce = new Map<string, CurrentMeasurement>(withoutCopies(readings).map((item) => [item.id, item]));
   for (const { compositionVersionId, measurement } of stored) {
     if (measurement.origin === "calculation") {
       const inputs = measurement.inputs.map((id) => inForce.get(id));

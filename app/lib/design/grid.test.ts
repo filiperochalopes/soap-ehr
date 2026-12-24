@@ -28,6 +28,7 @@ const NEW_LAYOUT_FILES: string[] = [
   "app/components/windows/window-provider.tsx",
   "app/components/workspace/form-frame.tsx",
   "app/components/workspace/history-panel.tsx",
+  "app/components/workspace/measurements-section.tsx",
   "app/components/workspace/patient-bar.tsx",
   "app/components/workspace/plugin-boundary.tsx",
   "app/components/workspace/plugins-panel.tsx",
