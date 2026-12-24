@@ -1,7 +1,7 @@
 /**
- * POST /api/agent/rehydrate  body: {"texto": "...@P42..."}
+ * POST /api/agent/rehydrate  body: {"texto": "...@R7KQ2M9XHTB..."}
  *
- * Turns the `@P<id>` mentions of a finished report into "Full Name (age)". It is called by the step
+ * Turns the patient codes of a finished report into "Full Name (age)". It is called by the step
  * that delivers the report (a script, a cron, n8n), never by the agent: the answer carries names,
  * so it must not go back to a model. For that reason it is not an MCP tool and the `agent` token
  * cannot reach it (it needs `report`).

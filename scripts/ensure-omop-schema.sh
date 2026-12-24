@@ -50,3 +50,26 @@ else
     --set ON_ERROR_STOP=1 \
     --file "$schema_dir/soap-ehr-etl.sql"
 fi
+
+# The views of the MCP read the application tables too, so they wait for the migrations.
+app_ready="$({
+  psql \
+    --host "$OMOP_DB_HOST" \
+    --username "$OMOP_DB_USER" \
+    --dbname "$OMOP_DB_NAME" \
+    --tuples-only \
+    --no-align \
+    --command "SELECT to_regclass('public.\"AgentReference\"') IS NOT NULL;"
+} | tr -d '[:space:]')"
+
+if [ "$app_ready" = "t" ]; then
+  psql \
+    --host "$OMOP_DB_HOST" \
+    --username "$OMOP_DB_USER" \
+    --dbname "$OMOP_DB_NAME" \
+    --set ON_ERROR_STOP=1 \
+    --single-transaction \
+    --file "$schema_dir/mcp-read.sql"
+else
+  echo "MCP views not installed: run the application migrations and this script again."
+fi

@@ -1,7 +1,4 @@
-/**
- * How a patient is named to an LLM agent: by database id (`@P42`), initials and age, never the name.
- * Pure, no I/O. The interface keeps its own age text (`formatPatientAge`).
- */
+/** Age and initials as short texts, for reports and lists. Pure, no I/O. The interface keeps its own age text (`formatPatientAge`). */
 import { normalizePatientName } from "../patient-name-match";
 import { getPatientAgeParts } from "../utils";
 
@@ -29,23 +26,4 @@ export function agentInitials(name: string): string {
     .filter((word) => /^[a-z]/.test(word))
     .map((word) => word[0].toUpperCase())
     .join("");
-}
-
-/** The handle an agent uses for a patient, and the one the rehydration parser resolves. */
-export function agentMention(patientId: number): string {
-  return `@P${patientId}`;
-}
-
-/** How every MCP tool shows a patient. Built field by field, so a new column never leaks by being spread. */
-export function toAgentPatient(
-  patient: { id: number; name: string; gender: string; birthDate: Date | string | null },
-  options?: { now?: Date | string; timeZone?: string },
-) {
-  return {
-    id: patient.id,
-    mencao: agentMention(patient.id),
-    iniciais: agentInitials(patient.name),
-    idade: agentAge(patient.birthDate, options),
-    sexo: patient.gender,
-  };
 }

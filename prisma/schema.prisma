@@ -29,6 +29,7 @@ model Patient {
   contacts                      Contact[]
   ehr                           EhrRecord?
   clinicalDocumentWebhookEvents ClinicalDocumentWebhookEvent[]
+  agentReferences               AgentReference[]
 }
 
 model Contact {
@@ -376,6 +377,17 @@ model ClinicalDocumentWebhookEvent {
 
   @@unique([state])
   @@index([patientId, authorUserId, consumedAt], map: "cdwe_patient_author_consumed_idx")
+}
+
+/// The temporary code an external agent knows a patient by (see docs/mcp.md).
+model AgentReference {
+  code      String   @id @db.VarChar(16)
+  patientId Int      @map("patient_id")
+  expiresAt DateTime @map("expires_at")
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
 }
 
 model AuditLog {

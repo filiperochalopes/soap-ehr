@@ -124,6 +124,7 @@ services:
       APP_URL: ${APP_URL:-http://localhost:3000}
       API_DRY_RUN: ${API_DRY_RUN:-false}
       ENRICHMENT_ENABLED: ${ENRICHMENT_ENABLED:-false}
+      MCP_DATABASE_URL: ${MCP_DATABASE_URL:-}
       COOKIE_NAME: clinic_token
       PORT: 3000
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}

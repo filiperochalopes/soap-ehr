@@ -137,23 +137,20 @@ test("the note, its author, its appointment and the agenda are exactly as they w
   assert.deepEqual([extractor.crm, extractor.isActive, extractor.tokens.length], ["EXTRACTOR", false, 0]);
 });
 
-test("an enrichment is never a note: history, reads by id, FHIR and MCP", { skip }, async () => {
+test("an enrichment is never a note: history, reads by id, FHIR and the projection the MCP reads", { skip }, async () => {
   const w = await world();
   const { getFhirStore } = await import("~/lib/fhir/store.server");
-  const { prismaRecords } = await import("~/lib/mcp/records.server");
-  const { prismaPatientLookup } = await import("~/lib/mcp/patient-lookup.server");
+  const { loadIdentifiedSnapshot } = await import("../../../scripts/omop/snapshot");
   const soap = await w.soap(OBJECTIVE);
   const narrative = await w.narrative("PA 120x80 em narrativa");
   const read = async () => ({
     fhir: (await getFhirStore().searchRelatedResources({ patient: String(w.owner.id), resourceType: "Composition" })).map((item: { id?: string }) => item.id),
     history: (await w.getPatientClinicalCompositions(w.owner.id)).map((item) => [item.id, item.kind]),
-    mcp: (await prismaRecords.list(w.owner.id, { limit: 50 })).map((item) => [item.id, item.kind]),
-    mcpNarrative: (await prismaRecords.list(w.owner.id, { kind: "narrative", limit: 50 })).map((item) => item.id),
-    records: (await prismaPatientLookup.findById(w.owner.id))?.recordCount,
+    projection: (await loadIdentifiedSnapshot()).notes.filter((item) => item.sourcePatientId === w.owner.id).map((item) => item.id),
   });
   const before = await read();
   assert.equal(before.history.length, 2);
-  assert.deepEqual(before.mcpNarrative, [narrative.id]);
+  assert.deepEqual([...before.projection].sort(), [narrative.id, soap.id].sort());
   await w.apply(soap.id);
   assert.deepEqual(await read(), before);
 

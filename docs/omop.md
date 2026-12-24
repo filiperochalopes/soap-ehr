@@ -3,7 +3,8 @@
 `soap-ehr` uses OMOP CDM 5.4.2 as the **single de-identified, rebuildable**
 research projection. The clinical source of truth remains the canonical tables in
 the PostgreSQL `soap_ehr` database. The CDM lives in the `omop` schema and the
-private ETL control data in `soap_ehr_etl`; no web request reads from either and
+private ETL control data in `soap_ehr_etl`; the only web request that reads them is
+the MCP, through the restricted views of [mcp-read.sql](../omop/schema/mcp-read.sql), and
 the ETL never writes back to the EHR tables in `public`. The design rules are in
 [AGENTS.md](../AGENTS.md) and the delivery plan in [plano-v0.4.md](plano-v0.4.md).
 
@@ -178,8 +179,8 @@ durations are computed offline from `log.jsonl`.
 
 **Freshness.** `check` compares the last success with `OMOP_LATE_AFTER_HOURS` (26) and `OMOP_STALE_AFTER_HOURS` (50):
 late after one missed window, stale after two. These are conservative proposals to be agreed before activation. `check`
-only reports; wiring its exit code to an alert, and making the read side refuse a stale snapshot, belong to the
-deployment and to step 6.
+only reports; wiring its exit code to an alert belongs to the deployment. The MCP refuses a load older than 50 hours by
+itself (`STALE_AFTER_HOURS`).
 
 **Schedule (not activated).** Run it from the host's scheduler after the backup, with the timezone declared and clear of
 the maintenance window, in the clinic's timezone (cron: `CRON_TZ=<zone>`), for example `30 3 * * *` running
@@ -228,9 +229,7 @@ Two suites need a real service and are skipped otherwise:
 
 ## Not done yet (see the plan, step 4 onward)
 
-Read-access lockdown of the legacy tables and the dedicated read role; the
-same-transaction revocation of a sensitive change in the clinical record; the
-extended cadastro (initials, social name); the independent recall evaluation of
+The extended cadastro (initials, social name); the independent recall evaluation of
 the policy; scheduling the nightly job on the server and measuring it on the target
-CPU (step 5, authorization needed); the restricted views and the MCP contract change
-(step 6); `MEASUREMENT` (steps 7 to 9).
+CPU (step 5, authorization needed); `MEASUREMENT` (step 9). Plugins and the export still
+use the older `scrubClinicalText` rules, without the name service.

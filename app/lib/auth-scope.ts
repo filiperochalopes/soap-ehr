@@ -6,7 +6,7 @@
  * - `reminders`: only the reminder endpoints (read the minimised feed, record a patient's
  *   response). A leaked reminders token cannot read a patient record, a note or a CPF.
  * - `report`: the token of the pipeline that delivers reports: the reminder endpoints plus the
- *   rehydration endpoint (`@P<id>` -> name). It cannot read records, use the interface or reach
+ *   endpoints that hand out patient codes for a day and turn them back into names. It cannot read records, use the interface or reach
  *   the agent endpoint.
  * - `agent`: only `/mcp`, which answers with de-identified data. It reaches nothing else, and no
  *   other scope (`full` included) reaches `/mcp`, so a token pasted into an agent harness is not
