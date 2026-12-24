@@ -31,6 +31,19 @@ export const SENTINELS = [
   "Fantasma",
 ];
 
+/**
+ * The first sentinel in a dump of rows or a report. Random values are dropped first, because four digits do turn up by
+ * chance in a UUID, a digest, an opaque numeric id or a fraction of a second. Any other text is searched as it is.
+ */
+export function findSentinel(dump: string) {
+  const text = dump
+    .replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "<uuid>")
+    .replace(/\b[0-9a-f]{64}\b/gi, "<digest>")
+    .replace(/(":\s?)-?\d+(?=[,}\s])/g, "$1<number>")
+    .replace(/(\d{2}:\d{2}:\d{2})\.\d+/g, "$1");
+  return SENTINELS.find((sentinel) => text.includes(sentinel));
+}
+
 const AT = (iso: string) => new Date(iso);
 
 function soap(patientName: string, at: string, parts: { s?: string; o?: string; a?: string; p?: string }) {

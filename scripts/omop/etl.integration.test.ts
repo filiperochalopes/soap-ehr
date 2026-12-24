@@ -14,7 +14,7 @@ import { Client } from "pg";
 
 import { failureLabel, EtlFailure } from "./failure";
 import { planCommand, runCommand, verifyCommand, type EtlDeps } from "./etl";
-import { fakeDetect, SENTINELS, syntheticSnapshot } from "./synthetic";
+import { fakeDetect, findSentinel, syntheticSnapshot } from "./synthetic";
 
 const url = process.env.INTEGRATION_DATABASE_URL;
 const reset = process.env.OMOP_ETL_TEST_RESET === "yes";
@@ -115,9 +115,7 @@ test("a run publishes only protected, de-identified rows and no identifier survi
     assert.equal(report.counts.notes, 4);
 
     const everything = await everythingAsText(client);
-    for (const sentinel of SENTINELS) {
-      assert.ok(!everything.includes(sentinel), `leaked ${sentinel}`);
-    }
+    assert.equal(findSentinel(everything), undefined, "leaked");
     assert.ok(!/12\/03\/2026|2026-03-12|2026-04-02/.test(everything), "a real date survived");
 
     const person = await client.query(`SELECT * FROM omop.person ORDER BY person_id`);
@@ -412,9 +410,7 @@ test("a legacy, identified projection is replaced and its text is never reused",
     await runCommand(run.deps);
     assert.ok(run.calls[0].length > 0, "the legacy note is rebuilt, not reused");
     const everything = await everythingAsText(client);
-    for (const sentinel of SENTINELS) {
-      assert.ok(!everything.includes(sentinel), `legacy content survived: ${sentinel}`);
-    }
+    assert.equal(findSentinel(everything), undefined, "legacy content survived");
   } finally {
     await client.end();
   }
@@ -458,9 +454,7 @@ test("plan reports work without writing; plan --dry-run rehearses with the servi
     assert.equal(rehearsal.rehearsal.wouldWrite.notes, 4);
     assert.equal(await stamp(), before);
     const printed = JSON.stringify([plain, rehearsal]);
-    for (const sentinel of SENTINELS) {
-      assert.ok(!printed.includes(sentinel), `the report leaked ${sentinel}`);
-    }
+    assert.equal(findSentinel(printed), undefined, "the report leaked");
   } finally {
     await client.end();
   }

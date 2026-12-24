@@ -11,7 +11,7 @@ import {
   type PublishableSnapshot,
   type ReusableNote,
 } from "./build";
-import { fakeDetect, SENTINELS, syntheticSnapshot } from "./synthetic";
+import { fakeDetect, findSentinel, SENTINELS, syntheticSnapshot } from "./synthetic";
 
 const SHIFTS = new Map([
   [1, -100],
@@ -79,9 +79,7 @@ test("every section is sent once, under a key that is not a clinical id", async 
 test("nothing released contains a sentinel, an identifier or a real date", async () => {
   const { out } = await publishable();
   const everything = JSON.stringify({ ...out, aliases: undefined, snapshotAt: undefined });
-  for (const sentinel of SENTINELS) {
-    assert.ok(!everything.includes(sentinel), `leaked ${sentinel}`);
-  }
+  assert.equal(findSentinel(everything), undefined, "leaked");
   assert.ok(!/\d{4}-\d{2}-\d{2}/.test(out.notes.map((note) => note.text).join("\n")), "a date survived in a note text");
 });
 
@@ -257,4 +255,19 @@ test("the template of a published note is a controlled code", async () => {
   const { out } = await publishable();
   assert.ok(out.notes.every((note) => note.templateCode.startsWith("soap-ehr.template.")));
   assert.equal(out.notes.find((note) => note.sourceId === N1)?.templateCode, SOAP_TEMPLATE_ID);
+});
+
+test("the sentinel sweep finds every leak in text and ignores digits that are random by construction", () => {
+  for (const sentinel of SENTINELS) {
+    assert.equal(findSentinel(JSON.stringify({ note_id: 1, note_text: `Contato ${sentinel}.` })), sentinel);
+  }
+  assert.equal(findSentinel('{"note_text":"[TELEFONE]-5678"}'), "5678", "a phone masked only in part");
+  assert.equal(findSentinel('{"value":"119912345678"}'), "91234", "a phone without separators");
+  const random = {
+    at: "2026-12-24T10:00:00.567812+00:00",
+    digest: `${"ab".repeat(30)}5678`,
+    person_id: 1912345678,
+    run_id: "b467fa2c-d6a4-4f7c-ab46-f5678cf0f210",
+  };
+  assert.equal(findSentinel(JSON.stringify(random)), undefined);
 });
