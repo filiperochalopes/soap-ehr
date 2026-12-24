@@ -92,7 +92,10 @@ async function world() {
   const mark = (noteId: string) => prisma.enrichmentMark.findUnique({ where: { sourceVersionId: noteId } });
   const apply = (noteId: string) => enrich.enrichNote(noteId, { apply: true });
 
-  return { ...compositions, ...enrich, apply, author, correct, getPatientMeasurements, mark, narrative, owner, patient, prisma, recordExtractionReview, review, series, soap, summary, versionsOf };
+  /** Only this test's patient: other suites keep, count and delete their own notes in the same database. */
+  const backfill = (options: { apply: boolean; limit?: number }) => enrich.runBackfill({ ...options, patientId: owner.id });
+
+  return { ...compositions, ...enrich, apply, backfill, author, correct, getPatientMeasurements, mark, narrative, owner, patient, prisma, recordExtractionReview, review, series, soap, summary, versionsOf };
 }
 
 test("a saved note gives its measurements, unreviewed and in force, with the exact evidence", { skip }, async () => {
@@ -214,7 +217,7 @@ test("newer rules with the same reading keep the version, the ids and the decisi
   await w.apply(note.id);
   await w.review(w.owner.id, "body_weight", "rejected");
   await w.prisma.enrichmentMark.update({ data: { rulesVersion: "older" }, where: { sourceVersionId: note.id } });
-  await w.runBackfill({ apply: true }); // finds it by itself: the rules changed
+  await w.backfill({ apply: true }); // finds it by itself: the rules changed
   assert.equal((await w.versionsOf(note.id)).length, 1);
   assert.equal((await w.mark(note.id))?.rulesVersion, ENRICHMENT_RULES);
   assert.deepEqual(await w.summary(), ["blood_pressure 130/85 unverified", "body_height 167 unverified"]);
@@ -297,11 +300,11 @@ test("a failure is marked with a code only, keeps the note and is retried a limi
   const { content } = await w.prisma.compositionVersion.findUniqueOrThrow({ where: { id: note.id } });
   await w.prisma.compositionVersion.update({ data: { content: { broken: "Zoelma Idenor" } }, where: { id: note.id } });
   for (const attempts of [1, 2, 3]) {
-    assert.ok((await w.runBackfill({ apply: true })).notes.failed >= 1);
+    assert.equal((await w.backfill({ apply: true })).notes.failed, 1);
     const mark = await w.mark(note.id);
     assert.deepEqual([mark?.outcome, mark?.failureCode, mark?.attempts], ["failed", "content_invalid", attempts]);
   }
-  await w.runBackfill({ apply: true });
+  await w.backfill({ apply: true });
   assert.equal((await w.mark(note.id))?.attempts, 3, "given up until the rules change");
   await w.prisma.compositionVersion.update({ data: { content: content as object }, where: { id: note.id } });
   assert.equal((await w.apply(note.id)).outcome, "extracted", "an explicit attempt still works");
@@ -316,7 +319,6 @@ test("an unreadable enrichment is counted, never silently missing", { skip }, as
   assert.deepEqual(await w.getPatientMeasurements(w.owner.id), { measurements: [], unreadable: 1 });
 });
 
-// other suites may be saving notes in the same database, so everything here is about the notes of this test
 test("backfill: the rehearsal writes nothing, and an interrupted run resumes to the same result", { skip }, async () => {
   const w = await world();
   const notes = [await w.soap(OBJECTIVE), await w.soap("FC 80 bpm, FR 18"), await w.soap("BEG")];
@@ -325,21 +327,22 @@ test("backfill: the rehearsal writes nothing, and an interrupted run resumes to 
     versions: await w.prisma.compositionVersion.count({ where: { versionedComposition: { ehr: { patientId: w.owner.id } } } }),
   });
 
-  const rehearsal = await w.runBackfill({ apply: false });
+  const rehearsal = await w.backfill({ apply: false });
   assert.deepEqual(await written(), { marks: [], versions: 3 });
   assert.equal(rehearsal.mode, "dry-run");
-  assert.ok(rehearsal.notes.extracted >= 2 && rehearsal.notes.empty >= 1 && rehearsal.notes.failed === 0);
-  assert.ok(rehearsal.measurements.body_mass_index!.created >= 1 && rehearsal.skipped.respiratory_rate!.ambiguous >= 1);
+  assert.deepEqual(rehearsal.notes, { empty: 1, extracted: 2, failed: 0, skipped: 0, unchanged: 0 });
+  assert.equal(rehearsal.measurements.body_mass_index!.created, 1);
+  assert.deepEqual(rehearsal.skipped, { respiratory_rate: { ambiguous: 1, context: 0, implausible: 0 } });
 
-  const first = await w.runBackfill({ apply: true, limit: 1 });
+  const first = await w.backfill({ apply: true, limit: 1 });
   assert.equal(Object.values(first.notes).reduce((sum, value) => sum + value, 0), 1, "the limit counts notes");
-  const rest = await w.runBackfill({ apply: true });
+  const rest = await w.backfill({ apply: true });
   const result = { ...(await written()), series: await w.series() };
   assert.deepEqual(result.marks.map((item) => item.outcome).sort(), ["empty", "extracted", "extracted"]);
   assert.equal(result.versions, 5);
   assert.equal(result.series.length, 5);
 
-  await w.runBackfill({ apply: true });
+  assert.deepEqual((await w.backfill({ apply: true })).notes, { empty: 0, extracted: 0, failed: 0, skipped: 0, unchanged: 0 });
   assert.deepEqual({ ...(await written()), series: await w.series() }, result, "nothing is processed twice");
   assert.equal(/Zoelma|130x85|mmHg/.test(JSON.stringify([rehearsal, first, rest])), false);
 });

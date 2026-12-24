@@ -232,7 +232,7 @@ export async function enrichNote(noteVersionId: string, options: { apply: boolea
 }
 
 /** Current SOAP notes never processed with these rules, or that failed fewer times than the limit. */
-function pendingNotes(after: string | undefined, take: number) {
+function pendingNotes(after: string | undefined, take: number, patientId: number | undefined) {
   return prisma.compositionVersion.findMany({
     orderBy: { id: "asc" },
     select: { id: true },
@@ -246,6 +246,7 @@ function pendingNotes(after: string | undefined, take: number) {
       followingVersions: { none: {} },
       id: after ? { gt: after } : undefined,
       templateId: SOAP_TEMPLATE_ID,
+      versionedComposition: patientId === undefined ? undefined : { ehr: { patientId } },
     },
   });
 }
@@ -260,9 +261,9 @@ export type BackfillReport = {
 
 /**
  * Processes every pending note, one transaction each, in pages. What is done is marked, so an interrupted run is
- * resumed by running it again. The report has only counts.
+ * resumed by running it again. The report has only counts. `patientId` restricts it to the notes of one record.
  */
-export async function runBackfill(options: { apply: boolean; limit?: number }): Promise<BackfillReport> {
+export async function runBackfill(options: { apply: boolean; limit?: number; patientId?: number }): Promise<BackfillReport> {
   const report: BackfillReport = {
     measurements: {},
     mode: options.apply ? "apply" : "dry-run",
@@ -273,7 +274,7 @@ export async function runBackfill(options: { apply: boolean; limit?: number }): 
   let remaining = options.limit ?? Number.POSITIVE_INFINITY;
   let after: string | undefined;
   while (remaining > 0) {
-    const page = await pendingNotes(after, Math.min(PAGE_SIZE, remaining));
+    const page = await pendingNotes(after, Math.min(PAGE_SIZE, remaining), options.patientId);
     if (page.length === 0) {
       break;
     }
