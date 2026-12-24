@@ -24,3 +24,5 @@ import/*
 !import/tools/
 !import/tools/**
 .playwright-mcp/
+docs/handoff-*
+docs/plan-*
