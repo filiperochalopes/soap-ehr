@@ -346,7 +346,7 @@ test("circumferences: not a tumour marker, a carcinoma, a head, a hip or an unna
     "CA 3 cm em mama esquerda",
     "CA 25 cm do canal anal",
     "ca 50 cm da borda",
-    "CC 92 cm",
+    "CC 92",
     "cintura 92",
     "perímetro cefálico 43 cm",
     "circunferência do quadril 104 cm",
@@ -489,4 +489,47 @@ test("a long run of blanks or digits stays fast", () => {
   extractVitals(`PA ${" ".repeat(50_000)}FC ${" ".repeat(50_000)}peso ${"1".repeat(50_000)}`);
   extractVitals("Peso 72 kg, ".repeat(400));
   assert.ok(performance.now() - started < 2_000);
+});
+
+const summary = (text: string) =>
+  extractVitals(text).map((fact) => (fact.kind === "blood_pressure" ? `PA ${fact.systolic}/${fact.diastolic}` : `${fact.kind} ${fact.value}`));
+
+test("the rate of an exam is not the one of the consultation", () => {
+  assert.deepEqual(summary("PA 120/70 FC 77bpm ECG (09/09/2026) FC 63bpm, sinusal"), ["PA 120/70", "heart_rate 77"]);
+  for (const text of ["ECG (17/03/2026): FC 52bpm sinusal", "Holter FC 57bpm", "ECOTT (01/02/2026) PA 150/90", "MAPA (08/07/2025): 117/74 (dia), FC 62bpm"]) {
+    assert.deepEqual(summary(text), [], text);
+  }
+  assert.deepEqual(summary("ECG: regular 64bpm. SpO2 96%. PA 134/79mmHg FC 73"), ["oxygen_saturation 96", "PA 134/79", "heart_rate 73"]);
+});
+
+test("both arms are read, and legs are not", () => {
+  assert.deepEqual(summary("PA BD 136/84 BE 132/82mmHg"), ["PA 136/84", "PA 132/82"]);
+  assert.deepEqual(summary("PA (direito) 164/92 (esquerdo:) 160/91"), ["PA 164/92", "PA 160/91"]);
+  assert.deepEqual(summary("PA no BD 144/93 mmHg BE 126/83 FC 75bpm"), ["PA 144/93", "PA 126/83", "heart_rate 75"]);
+  assert.deepEqual(summary("PA nos quatro membros: MSD 134/88 mmHg, MSE 137/89 mmHg, MID 151/87 mmHg, MIE 154/86 mmHg"), ["PA 134/88", "PA 137/89"]);
+  assert.deepEqual(summary("PA (esquerda:) 118/76 (direita:) 121/77"), ["PA 118/76", "PA 121/77"]);
+  assert.deepEqual(summary("Meta PA BD 130/80 BE 130/80"), [], "a target stays a target in the other arm");
+  assert.deepEqual(summary("força BE 5/5. dor BD 100/60"), [], "an arm without the pressure being named");
+});
+
+test("the pulse written right after the pressure is a heart rate, and only there", () => {
+  const text = "PA 98/64mmHg 58bpm";
+  assert.deepEqual(summary(text), ["PA 98/64", "heart_rate 58"]);
+  const pulse = extractVitals(text)[1]!;
+  assert.equal(text.slice(pulse.start, pulse.end), "58bpm");
+  assert.equal(pulse.text, "58bpm");
+  assert.deepEqual(summary("PA 156/89, 79bpm HGT 312"), ["PA 156/89", "heart_rate 79", "capillary_glucose 312"]);
+  assert.deepEqual(summary("ritmo regular 58bpm"), []);
+  assert.deepEqual(summary("PA 98/64 999bpm"), ["PA 98/64"]);
+});
+
+test("shapes taken from the way the notes are written", () => {
+  assert.deepEqual(summary("Alt 171,5 Peso 83kg"), ["body_height 171.5", "body_weight 83"]);
+  assert.deepEqual(summary("HGT pós-prandial 141 mg/dL"), ["capillary_glucose 141"]);
+  assert.deepEqual(summary("emagrecida Alt 152 Peso 47kg PA 127/72"), ["body_height 152", "body_weight 47", "PA 127/72"]);
+  assert.deepEqual(summary("emagreceu peso 5 kg"), []);
+  assert.deepEqual(summary("Abdome CC 89cm CA 97cm"), ["waist_circumference 89", "abdominal_circumference 97"]);
+  assert.deepEqual(summary("CC 93. 3 cc 40 cm"), []);
+  assert.deepEqual(summary("IR 15 ipm"), ["respiratory_rate 15"]);
+  assert.deepEqual(summary("HOMA IR 1,72 IR 2"), []);
 });

@@ -31,8 +31,12 @@ export type MeasurementValue = { component: string; unit: string; value: number 
 /** Exactly where in the untouched source a reading was written. Offsets are UTF-16, `[start, end)`. */
 export type Evidence = { end: number; nodeId: string; start: number };
 
+/** `encounter`: measured in the consultation. `document-date`: the day written next to a result; its hour means nothing. */
+const TIME_BASES = ["encounter", "document-date"] as const;
+export type TimeBasis = (typeof TIME_BASES)[number];
+
 type MeasurementBase = {
-  /** ISO instant of the reading. Today always the encounter's, because the note does not say otherwise. */
+  /** ISO instant of the reading; see `timeBasis`. */
   effectiveAt: string;
   /** Extractor or formula, with its version. */
   engine: string;
@@ -42,7 +46,7 @@ type MeasurementBase = {
   recordedAt: string;
   sourceHash: string;
   sourceVersionId: string;
-  timeBasis: "encounter";
+  timeBasis: TimeBasis;
   values: MeasurementValue[];
 };
 export type ExtractedMeasurement = MeasurementBase & { evidence: Evidence; origin: "text-extraction" };
@@ -236,8 +240,12 @@ function buildObservation(measurement: Measurement): Observation {
 /** The measurement an observation encodes. Anything that would not be written exactly like this is refused. */
 function readObservation(observation: Observation, stored: unknown): Measurement {
   const invalid = () => new Error("Invalid enrichment observation.");
-  const kind = MEASUREMENT_KINDS.find((candidate) => archetypeOf(candidate).id === observation.archetype_node_id);
   const event = observation.data.events[0]!;
+  // blood tests share one archetype and are told apart by its name
+  const kind = MEASUREMENT_KINDS.find((candidate) => {
+    const { id, label } = archetypeOf(candidate);
+    return id === observation.archetype_node_id && label === observation.name.value;
+  });
   if (!kind) {
     throw invalid();
   }
@@ -279,7 +287,7 @@ function readObservation(observation: Observation, stored: unknown): Measurement
     recordedAt: textOf("recordedAt"),
     sourceHash: textOf("sourceHash"),
     sourceVersionId: observation.links[0]!.target.value.slice("ehr:/compositions/".length),
-    timeBasis: "encounter",
+    timeBasis: TIME_BASES.find((basis) => basis === textOf("timeBasis")) ?? "encounter", // anything else fails the check below
     values,
   };
   const measurement: Measurement =

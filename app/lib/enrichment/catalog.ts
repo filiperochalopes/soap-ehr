@@ -25,6 +25,56 @@ export type MeasurementArchetype = {
 
 const single = (label: string, unit: string, node = "at0004"): readonly ValueNode[] => [{ component: "value", label, node, unit }];
 
+/** A blood test: always the same archetype, told apart by the analyte. */
+const bloodTest = (analyte: string, unit: string) =>
+  ({
+    cluster: {
+      id: "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1",
+      label: "Resultado do analito",
+      texts: [{ label: "Analito", node: "at0024", text: analyte }],
+    },
+    event: "at0002",
+    history: "at0001",
+    id: "openEHR-EHR-OBSERVATION.laboratory_test_result.v1",
+    label: analyte,
+    protocol: "at0004",
+    revision: "1.2.8",
+    texts: [{ label: "Exame", node: "at0005", text: "Exame de sangue" }],
+    tree: "at0003",
+    values: single("Resultado", unit, "at0001"),
+  }) satisfies MeasurementArchetype;
+
+const LAB_CATALOG = {
+  hba1c: bloodTest("Hemoglobina glicada", "%"),
+  blood_glucose: bloodTest("Glicose", "mg/dL"),
+  total_cholesterol: bloodTest("Colesterol total", "mg/dL"),
+  ldl_cholesterol: bloodTest("Colesterol LDL", "mg/dL"),
+  hdl_cholesterol: bloodTest("Colesterol HDL", "mg/dL"),
+  triglycerides: bloodTest("Triglicerídeos", "mg/dL"),
+  creatinine: bloodTest("Creatinina", "mg/dL"),
+  urea: bloodTest("Ureia", "mg/dL"),
+  sodium: bloodTest("Sódio", "meq/L"),
+  potassium: bloodTest("Potássio", "meq/L"),
+  uric_acid: bloodTest("Ácido úrico", "mg/dL"),
+  ast: bloodTest("TGO (AST)", "U/L"),
+  alt: bloodTest("TGP (ALT)", "U/L"),
+  ggt: bloodTest("Gama-GT", "U/L"),
+  tsh: bloodTest("TSH", "m[IU]/L"),
+  free_t4: bloodTest("T4 livre", "ng/dL"),
+  hemoglobin: bloodTest("Hemoglobina", "g/dL"),
+  hematocrit: bloodTest("Hematócrito", "%"),
+  mcv: bloodTest("VCM", "fL"),
+  leukocytes: bloodTest("Leucócitos", "10*3/uL"),
+  platelets: bloodTest("Plaquetas", "10*3/uL"),
+  ferritin: bloodTest("Ferritina", "ng/mL"),
+  vitamin_b12: bloodTest("Vitamina B12", "pg/mL"),
+  vitamin_d: bloodTest("Vitamina D (25-OH)", "ng/mL"),
+  psa_total: bloodTest("PSA total", "ng/mL"),
+} as const satisfies Record<string, MeasurementArchetype>;
+
+export type LabKind = keyof typeof LAB_CATALOG;
+export const LAB_KINDS = Object.keys(LAB_CATALOG) as LabKind[];
+
 export const MEASUREMENT_CATALOG = {
   blood_pressure: {
     event: "at0006",
@@ -146,6 +196,7 @@ export const MEASUREMENT_CATALOG = {
     tree: "at0003",
     values: single("Resultado", "mg/dL", "at0001"),
   },
+  ...LAB_CATALOG,
 } as const satisfies Record<string, MeasurementArchetype>;
 
 export type MeasurementKind = keyof typeof MEASUREMENT_CATALOG;

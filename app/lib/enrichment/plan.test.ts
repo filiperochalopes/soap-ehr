@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { compositionSchema } from "~/lib/ehr/rm";
 import { buildEnrichmentComposition, readEnrichmentComposition, type Measurement } from "~/lib/ehr/templates/enrichment.server";
-import { MEASUREMENT_CATALOG, MEASUREMENT_KINDS } from "./catalog";
+import { LAB_KINDS, MEASUREMENT_CATALOG, MEASUREMENT_KINDS } from "./catalog";
 import { planEnrichment, stableUuid, type EnrichmentSource } from "./plan.server";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -27,7 +27,9 @@ const stored = (value: unknown): unknown =>
   );
 
 const EVERY_KIND =
-  "PA 130x85 mmHg, FC 78 bpm, FR 16 irpm, SpO2 97%, Tax 36,4°C, HGT 99 mg/dL, peso 72,5 kg, altura 1,67 m, cintura 88 cm, CA 94 cm";
+  "PA 130x85 mmHg, FC 78 bpm, FR 16 irpm, SpO2 97%, Tax 36,4°C, HGT 99 mg/dL, peso 72,5 kg, altura 1,67 m, cintura 88 cm, CA 94 cm. " +
+  "Lab (02/03/2026) Hb 13,6 Ht 41 VCM 88 leuco 5260 plaq 218mil HbA1c 5,9% glicose 98 CT 190 HDL 50 LDL 118 Tg 110 Cr 0,9 Ur 30 Na 140 K 4,1 " +
+  "AU 5 TGO 20 TGP 22 GGT 30 TSH 2,1 T4L 1,1 Ferritina 90 B12 410 25-OH Vitamina D 31 PSA total 1,2";
 
 test("every kind survives a round trip through its archetype, value and provenance included", () => {
   const { measurements } = plan(EVERY_KIND);
@@ -39,7 +41,7 @@ test("each value sits in the node, type and unit its archetype defines", () => {
   const { measurements } = plan(EVERY_KIND);
   const content = compose(measurements).content;
   const at = (kind: (typeof MEASUREMENT_KINDS)[number]) => {
-    const observation = content.find((item) => item.archetype_node_id === MEASUREMENT_CATALOG[kind].id)!;
+    const observation = content.find((item) => item.archetype_node_id === MEASUREMENT_CATALOG[kind].id && item.name.value === MEASUREMENT_CATALOG[kind].label)!;
     const event = observation.data.events[0]!;
     return {
       items: event.data.items,
@@ -69,6 +71,16 @@ test("each value sits in the node, type and unit its archetype defines", () => {
       ],
     ],
   ]);
+  assert.deepEqual(values("hba1c"), [
+    ["at0005", { _type: "DV_TEXT", value: "Exame de sangue" }],
+    [
+      "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1",
+      [
+        ["at0024", { _type: "DV_TEXT", value: "Hemoglobina glicada" }],
+        ["at0001", { _type: "DV_PROPORTION", denominator: 100, numerator: 5.9, type: 2 }],
+      ],
+    ],
+  ]);
   // HISTORY, event, tree and protocol nodes, as read in the ADL of each archetype
   assert.deepEqual(Object.fromEntries(MEASUREMENT_KINDS.map((kind) => [kind, at(kind).path])), {
     abdominal_circumference: ["at0001", "at0002", "at0003", "at0014"],
@@ -82,6 +94,7 @@ test("each value sits in the node, type and unit its archetype defines", () => {
     oxygen_saturation: ["at0001", "at0002", "at0003", "at0007"],
     respiratory_rate: ["at0001", "at0002", "at0003", "at0057"],
     waist_circumference: ["at0001", "at0010", "at0003", "at0005"],
+    ...Object.fromEntries(LAB_KINDS.map((kind) => [kind, ["at0001", "at0002", "at0003", "at0004"]])),
   });
 });
 
@@ -235,4 +248,25 @@ test("body mass index: a written one is not read, and a corrected input makes an
   const after = plan("Peso 72 kg, altura 1,67 m", changed, {}, LATER);
   assert.deepEqual(after.replaced.sort(), ["body_mass_index", "body_weight"]);
   assert.deepEqual(after.kept, ["body_height"]);
+});
+
+test("a blood test happened on the day written next to it, not in the consultation", () => {
+  const [glucose] = plan("Lab (02/03/2026) glicose 98").measurements;
+  assert.deepEqual([glucose!.effectiveAt, glucose!.timeBasis], ["2026-03-02T12:00:00.000Z", "document-date"]);
+  assert.equal(plan("Lab (13/03/2026) glicose 98").measurements.length, 0, "a result later than the consultation");
+  assert.equal(plan("PA 120x80").measurements[0]!.timeBasis, "encounter");
+});
+
+test("a time basis nobody wrote is refused", () => {
+  const { measurements } = plan("Lab (02/03/2026) glicose 98");
+  const tampered = JSON.parse(JSON.stringify(compose(measurements)).replace("document-date", "guess"));
+  assert.throws(() => readEnrichmentComposition(tampered), /Invalid enrichment observation/);
+});
+
+test("blood tests share an archetype and are never taken for one another", () => {
+  const { measurements } = plan("HGT 99. Lab (02/03/2026) glicose 98 LDL 98 CT 98");
+  const kinds = readEnrichmentComposition(stored(compose(measurements))).map((item) => item.kind);
+  assert.deepEqual(kinds, ["capillary_glucose", "blood_glucose", "ldl_cholesterol", "total_cholesterol"]);
+  const swapped = JSON.parse(JSON.stringify(compose(measurements)).replace('"value":"Colesterol LDL"', '"value":"Colesterol HDL"'));
+  assert.throws(() => readEnrichmentComposition(swapped), /Invalid enrichment observation/);
 });

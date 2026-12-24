@@ -6,9 +6,9 @@
  * never a guess, and is counted in `skipped`. The limits reject impossible numbers, not abnormal ones: a true extreme
  * stays. Offsets and `text` always refer to the original string, which is never normalized.
  */
-import type { ExtractedKind } from "./catalog";
+import type { ExtractedKind, LabKind } from "./catalog";
 
-export const VITALS_EXTRACTOR = "regex-vitals@2";
+export const VITALS_EXTRACTOR = "regex-vitals@3";
 
 type FactBase = {
   /** Start of the snippet in the original text. */
@@ -28,7 +28,7 @@ export type BloodPressureFact = FactBase & {
 };
 
 export type ScalarFact = FactBase & {
-  kind: Exclude<ExtractedKind, "blood_pressure">;
+  kind: Exclude<ExtractedKind, LabKind | "blood_pressure">;
   value: number;
   unit: "%" | "/min" | "Cel" | "cm" | "kg" | "mg/dL";
 };
@@ -43,24 +43,24 @@ export type SkipReason = "ambiguous" | "context" | "implausible";
 export type SkippedMeasurement = { kind: ExtractedKind; reason: SkipReason };
 
 type Range = { min: number; max: number };
-type Span = { end: number; start: number };
+export type Span = { end: number; start: number };
 
-const NOT_WORD_BEFORE = String.raw`(?<![\p{L}\p{N}])`;
-const NOT_WORD_AFTER = String.raw`(?![\p{L}\p{N}])`;
+export const NOT_WORD_BEFORE = String.raw`(?<![\p{L}\p{N}])`;
+export const NOT_WORD_AFTER = String.raw`(?![\p{L}\p{N}])`;
 const WHOLE_NUMBER_END = String.raw`(?!\d|[.,]\d)`; // "130x1234" and "130x85,5" are not pressures
 const GAP = String.raw`\s{0,8}`; // bounded, so a long run of blanks cannot make the match quadratic
 const NOT_A_RANGE = String.raw`(?!\s{0,8}(?:[-–—/x×]|a|até)\s{0,8}\d)`; // "80-100" is a range, not a reading
 
-function between(value: number, range: Range) {
+export function between(value: number, range: Range) {
   return value >= range.min && value <= range.max;
 }
 
-function spanOf(match: RegExpMatchArray): Span {
+export function spanOf(match: RegExpMatchArray): Span {
   const start = match.index ?? 0;
   return { end: start + match[0].length, start };
 }
 
-function overlaps(a: Span, b: Span) {
+export function overlaps(a: Span, b: Span) {
   return a.start < b.end && b.start < a.end;
 }
 
@@ -82,7 +82,7 @@ const NOT_THE_PATIENT_NOW_RE = words(
   String.raw`refer\p{L}*|relat\p{L}*|inform\p{L}*|neg[ao]u?|traz|trouxe`,
   String.raw`manter|orient\p{L}*|solicit\p{L}*|(?<!-)se|caso|quando`, // "apresenta-se" is not a condition
   String.raw`pr[ée]vi[oa]s?|h[áa]\s+\d+\s+(?:dias?|semanas?|m[êe]s(?:es)?|anos?)|ao nascer|nascimento`,
-  String.raw`perd\p{L}*|ganh\p{L}*|excesso|emagrec\p{L}*|engord\p{L}*|reduz\p{L}*|levant\p{L}*|carreg\p{L}*`,
+  String.raw`perd\p{L}*|ganh\p{L}*|excesso|emagrec(?:e|imento)\p{L}*|engord\p{L}*|reduz\p{L}*|levant\p{L}*|carreg\p{L}*`,
   String.raw`queda|caiu|les[ãa]o|n[óo]dulo|tumor|(?:em|dia)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?`,
 );
 
@@ -135,10 +135,20 @@ function outOfContext(text: string, { end, start }: Span, veto?: RegExp) {
   );
 }
 
+/** Heart rate and pressure right after these are the exam's, often from another day: "ECG (09/09/2026) FC 63bpm". */
+const EXAM_RE = words("ecg|eletrocardiograma|holter|ecott?|ecocardiograma|ergom[ée]tric[oa]|polissonografia");
+
+/** "PA BD 136/84 BE 132/82", "PA (direito) 164/92 (esquerdo:) 160/91". Arms only: a leg pressure is another measurement. */
+const ARM = String.raw`(?:n?o?\s?(?:BD|BE|MSD|MSE)|\(?\s?(?:bra[çc]o\s+)?(?:direit|esquerd)[oa]\s?:?\s?\)?)\s?:?`;
+const PRESSURE = String.raw`(\d{1,3})${GAP}[x×/]${GAP}(\d{1,3})${WHOLE_NUMBER_END}(?!\s{0,8}[-–—]\s{0,8}\d)(?:${GAP}([mc]m)\s?Hg${NOT_WORD_AFTER})?`;
+const BLOOD_PRESSURE_LABEL = String.raw`(?:P\.?A\.?|press[aã]o(?:\s+arterial)?)`;
+const OTHER_ARM_RE = new RegExp(String.raw`${NOT_WORD_BEFORE}${ARM}${GAP}${PRESSURE}`, "giu");
+const PRESSURE_NAMED_RE = new RegExp(`${NOT_WORD_BEFORE}${BLOOD_PRESSURE_LABEL}${NOT_WORD_AFTER}`, "iu");
+/** "PA 98/64mmHg 58bpm": the pulse the same device shows, written without a label. */
+const PULSE_AFTER_PRESSURE_RE = /^\s{0,4},?\s{0,4}(\d{2,3})\s?bpm(?![\p{L}\p{N}])/iu;
+
 const BLOOD_PRESSURE_RE = new RegExp(
-  String.raw`${NOT_WORD_BEFORE}(?:P\.?A\.?|press[aã]o(?:\s+arterial)?)${GAP}[:=]?${GAP}` +
-    String.raw`(\d{1,3})${GAP}[x×/]${GAP}(\d{1,3})${WHOLE_NUMBER_END}(?!\s{0,8}[-–—]\s{0,8}\d)` +
-    String.raw`(?:${GAP}([mc]m)\s?Hg${NOT_WORD_AFTER})?`,
+  String.raw`${NOT_WORD_BEFORE}${BLOOD_PRESSURE_LABEL}${GAP}[:=]?${GAP}(?:${ARM}${GAP})?${PRESSURE}`,
   "giu",
 );
 
@@ -194,6 +204,7 @@ const O2 = String.raw`(?:o[2₂]|oxig[êe]nio)`;
 const SATURATION = String.raw`satura[çc][ãa]o`;
 const TWO_OR_THREE_DIGITS = String.raw`\d{2,3}(?:[.,]\d)?`;
 
+const HEART_RATE_RANGE = { min: 20, max: 300 };
 const RESPIRATORY_RANGE = { min: 4, max: 150 };
 const SATURATION_RANGE = { min: 30, max: 100 };
 const TRUNK_RANGE = { min: 40, max: 250 }; // below it, "CA 3 cm" is far more likely a tumour than an abdomen
@@ -211,7 +222,7 @@ function readHeight(written: number, unit: string | undefined, digits: string) {
     return unit.toLowerCase().startsWith("c") ? written : hasDecimals ? inCentimetres : null;
   }
   if (hasDecimals) {
-    return between(written, { min: 1, max: 2.5 }) ? inCentimetres : null; // "Alt 1,67"
+    return between(written, { min: 1, max: 2.5 }) ? inCentimetres : between(written, { min: 100, max: 250 }) ? written : null; // "Alt 1,67", "Alt 171,5"
   }
   return between(written, { min: 100, max: 250 }) ? written : null; // "Alt 167"; "altura 95" could be anything
 }
@@ -256,12 +267,13 @@ const SCALAR_RULES: readonly ScalarRule[] = [
       number: String.raw`\d{2,3}`,
       units: String.raw`bpm|bat(?:imentos)?(?:\s*\/\s*min(?:uto)?|\s+por\s+minuto)|${PER_MINUTE}`,
     }),
-    range: { min: 20, max: 300 },
+    range: HEART_RATE_RANGE,
     unit: "/min",
+    veto: EXAM_RE,
   },
   {
-    kind: "respiratory_rate", // "FR" alone is also the rheumatoid factor, so the abbreviation needs its unit
-    pattern: scalarPattern({ label: "fr", number: String.raw`\d{1,3}`, unitRequired: true, units: BREATHS }),
+    kind: "respiratory_rate", // "FR" is also the rheumatoid factor and "IR" insulin resistance: the unit is required
+    pattern: scalarPattern({ label: "fr|ir", number: String.raw`\d{1,3}`, unitRequired: true, units: BREATHS }),
     range: RESPIRATORY_RANGE,
     unit: "/min",
     veto: VENTILATOR_RE,
@@ -306,6 +318,13 @@ const SCALAR_RULES: readonly ScalarRule[] = [
     unit: "cm",
   },
   {
+    // "CC 89cm CA 97cm": side by side in the notes, so CC is the waist. Same care as CA: upper case and with its unit.
+    kind: "waist_circumference",
+    pattern: scalarPattern({ flags: "gu", label: "CC", number: TWO_OR_THREE_DIGITS, unitRequired: true, units: "cm|CM" }),
+    range: TRUNK_RANGE,
+    unit: "cm",
+  },
+  {
     kind: "abdominal_circumference",
     pattern: scalarPattern({ label: String.raw`${CIRCUMFERENCE}abd(?:ominal|\.)?`, number: TWO_OR_THREE_DIGITS, units: CENTIMETRES }),
     range: TRUNK_RANGE,
@@ -313,7 +332,7 @@ const SCALAR_RULES: readonly ScalarRule[] = [
   },
   {
     // "CA 102 cm". The unit is required because "CA 125" and "CA 15-3" are tumour markers and CA is also carcinoma;
-    // upper case only, because "ca." is "about". "CC" is never read: it does not say which circumference.
+    // upper case only, because "ca." is "about".
     kind: "abdominal_circumference",
     pattern: scalarPattern({ flags: "gu", label: "CA", number: TWO_OR_THREE_DIGITS, unitRequired: true, units: "cm|CM" }),
     range: TRUNK_RANGE,
@@ -340,7 +359,7 @@ const SCALAR_RULES: readonly ScalarRule[] = [
     kind: "capillary_glucose",
     pattern: new RegExp(
       scalarPattern({
-        label: String.raw`hgt|hemoglicoteste|dextro|glic(?:emia|ose)\s+capilar`,
+        label: String.raw`(?:hgt|hemoglicoteste|dextro|glic(?:emia|ose)\s+capilar)(?:\s+(?:p[óo]s[\s-]?prandial|(?:em\s+|de\s+)?jejum))?`,
         number: String.raw`\d{2,3}`,
         units: String.raw`mg\s?\/\s?dl`,
       }).source + String.raw`(?!\s{0,8},\s{1,8}\d{2,3}${NOT_WORD_AFTER})`, // "HGT 110, 130, 150" is a diary, not today's reading
@@ -366,14 +385,26 @@ export function readVitals(text: string): { facts: VitalFact[]; skipped: Skipped
   const skip = (kind: ExtractedKind, reason: SkipReason, span: Span) => skipped.push({ kind, reason, ...span });
   const base = (match: RegExpMatchArray): FactBase => ({ ...spanOf(match), extractor: VITALS_EXTRACTOR, text: match[0] });
 
-  for (const match of text.matchAll(BLOOD_PRESSURE_RE)) {
+  // the other arm counts only in a sentence that already named the pressure
+  const otherArm = [...text.matchAll(OTHER_ARM_RE)].filter((match) => PRESSURE_NAMED_RE.test(afterLast(text.slice(0, match.index), SENTENCE_END_RE)));
+  for (const match of [...text.matchAll(BLOOD_PRESSURE_RE), ...otherArm]) {
+    if (facts.some((fact) => overlaps(fact, spanOf(match)))) {
+      continue;
+    }
     const pair = readBloodPressure(match);
     if (!pair) {
       skip("blood_pressure", "implausible", spanOf(match));
-    } else if (outOfContext(text, spanOf(match))) {
+    } else if (outOfContext(text, spanOf(match), EXAM_RE)) {
       skip("blood_pressure", "context", spanOf(match));
     } else {
       facts.push({ kind: "blood_pressure", ...pair, unit: "mm[Hg]", ...base(match) });
+      const { end } = spanOf(match);
+      const pulse = PULSE_AFTER_PRESSURE_RE.exec(text.slice(end, end + 24));
+      if (pulse && between(Number(pulse[1]), HEART_RATE_RANGE)) {
+        const start = end + pulse[0].indexOf(pulse[1]!);
+        const span = { end: end + pulse[0].length, start };
+        facts.push({ ...span, extractor: VITALS_EXTRACTOR, kind: "heart_rate", text: text.slice(span.start, span.end), unit: "/min", value: Number(pulse[1]) });
+      }
     }
   }
 

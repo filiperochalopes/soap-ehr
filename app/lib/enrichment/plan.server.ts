@@ -9,11 +9,12 @@ import { createHash } from "node:crypto";
 
 import type { CalculatedMeasurement, ExtractedMeasurement, Measurement, MeasurementValue } from "~/lib/ehr/templates/enrichment.server";
 import type { MeasurementKind } from "./catalog";
+import { LABS_EXTRACTOR, readLabs, type LabFact } from "./labs";
 import { readVitals, VITALS_EXTRACTOR, type SkippedMeasurement, type VitalFact } from "./vitals";
 
 export const BMI_FORMULA = "bmi-kg-m2@1";
 /** What has to change for a note already processed to be processed again. */
-export const ENRICHMENT_RULES = `${VITALS_EXTRACTOR}+${BMI_FORMULA}`;
+export const ENRICHMENT_RULES = `${VITALS_EXTRACTOR}+${LABS_EXTRACTOR}+${BMI_FORMULA}`;
 
 const BMI_LIMITS = { min: 5, max: 150 }; // outside it, one of the two inputs is wrong
 
@@ -43,7 +44,9 @@ export type EnrichmentPlan = {
   skipped: SkippedMeasurement[];
 };
 
-function valuesOf(fact: VitalFact): MeasurementValue[] {
+type Fact = LabFact | VitalFact;
+
+function valuesOf(fact: Fact): MeasurementValue[] {
   return fact.kind === "blood_pressure"
     ? [
         { component: "systolic", unit: fact.unit, value: fact.systolic },
@@ -54,9 +57,11 @@ function valuesOf(fact: VitalFact): MeasurementValue[] {
 
 const valueKey = (values: readonly MeasurementValue[]) => JSON.stringify(values.map(({ component, unit, value }) => [component, unit, value]));
 
-function toMeasurement(fact: VitalFact, source: EnrichmentSource, recordedAt: string): ExtractedMeasurement {
+function toMeasurement(fact: Fact, source: EnrichmentSource, recordedAt: string): ExtractedMeasurement {
   const values = valuesOf(fact);
-  const effectiveAt = source.encounteredAt.toISOString();
+  // only the day of a result is known: midday in UTC is the same day in Brazil, and `timeBasis` says the hour means nothing
+  const documentDate = "date" in fact ? `${fact.date}T12:00:00.000Z` : null;
+  const effectiveAt = documentDate ?? source.encounteredAt.toISOString();
   return {
     effectiveAt,
     engine: fact.extractor,
@@ -67,7 +72,7 @@ function toMeasurement(fact: VitalFact, source: EnrichmentSource, recordedAt: st
     recordedAt,
     sourceHash: source.contentHash,
     sourceVersionId: source.id,
-    timeBasis: "encounter",
+    timeBasis: documentDate ? "document-date" : "encounter",
     values,
   };
 }
@@ -117,7 +122,10 @@ function bodyMassIndex(readings: readonly ExtractedMeasurement[], source: Enrich
 
 export function planEnrichment(source: EnrichmentSource, previous: readonly Measurement[], now: Date): EnrichmentPlan {
   const recordedAt = now.toISOString();
-  const { facts, skipped } = readVitals(source.text);
+  const vitals = readVitals(source.text);
+  const labs = readLabs(source.text, source.encounteredAt.toISOString().slice(0, 10));
+  const facts: Fact[] = [...vitals.facts, ...labs.facts].sort((a, b) => a.start - b.start);
+  const skipped = [...vitals.skipped, ...labs.skipped];
   const before = previous.filter((item): item is ExtractedMeasurement => item.origin === "text-extraction");
 
   const candidates = facts.map((fact) => {
