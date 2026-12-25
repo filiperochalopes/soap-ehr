@@ -14,7 +14,7 @@ import { Client } from "pg";
 
 import { failureLabel, EtlFailure } from "./failure";
 import { planCommand, runCommand, verifyCommand, type EtlDeps } from "./etl";
-import { fakeDetect, findSentinel, syntheticSnapshot } from "./synthetic";
+import { addNote, fakeDetect, findSentinel, syntheticSnapshot } from "./synthetic";
 
 const url = process.env.INTEGRATION_DATABASE_URL;
 const reset = process.env.OMOP_ETL_TEST_RESET === "yes";
@@ -47,10 +47,10 @@ function applySchema() {
 }
 
 async function clean(client: Client) {
-  for (const table of ["x_note_section", "note", "observation_period", "visit_occurrence", "provider", "person"]) {
+  for (const table of ["x_measurement_meta", "measurement", "x_note_section", "note", "observation_period", "visit_occurrence", "provider", "person"]) {
     await client.query(`DELETE FROM omop.${table}`);
   }
-  for (const table of ["source_key_map", "person_alias", "person_date_shift", "etl_run"]) {
+  for (const table of ["measurement_dependency", "source_key_map", "person_alias", "person_date_shift", "etl_run"]) {
     await client.query(`DELETE FROM soap_ehr_etl.${table}`);
   }
 }
@@ -480,6 +480,86 @@ test("verify distinguishes a snapshot that diverged from a source that moved on"
     await client.query(`UPDATE omop.note SET note_text = note_text || ' x' WHERE note_id = (SELECT min(note_id) FROM omop.note)`);
     await assert.rejects(verifyCommand(deps(client).deps), (error: unknown) => error instanceof EtlFailure && error.code === "verification_failed");
   } finally {
+    await client.end();
+  }
+});
+
+const fails = (code: string) => (error: unknown) => error instanceof EtlFailure && error.code === code;
+
+test("reference scenario: five rows for four events, a decision changes only the state, a rejection withdraws", { skip }, async () => {
+  const client = await connect();
+  try {
+    await clean(client);
+    const snapshot = syntheticSnapshot();
+    snapshot.enrichments = [];
+    const read = addNote(snapshot, { appointmentId: 101, at: "2026-03-12T13:00:00Z", n: 50, objective: "PA 130x85, peso 72 kg, altura 1,67 m", patientId: 1 });
+    const decide = (kind: string, decision: string) =>
+      void snapshot.reviews.push({ decidedAt: new Date(), decision, observationId: read.find((item) => item.kind === kind)!.id, revision: 1 });
+    const rows = async () => {
+      const result = await client.query(`SELECT * FROM omop.v_measurement ORDER BY measurement_source_value`);
+      return result.rows as Array<Record<string, unknown>>;
+    };
+    const brief = (list: Array<Record<string, unknown>>) => list.map((row) => [row.measurement_source_value, Number(row.value_as_number), row.review_state]);
+
+    await runCommand(deps(client, { snapshot }).deps);
+    const first = await rows();
+    assert.deepEqual(brief(first), [
+      ["blood_pressure.diastolic", 85, "unverified"], ["blood_pressure.systolic", 130, "unverified"], ["body_height", 167, "unverified"],
+      ["body_mass_index", 72 / 1.67 ** 2, "unverified"], ["body_weight", 72, "unverified"],
+    ]);
+    assert.equal(new Set(first.map((row) => row.group_ref)).size, 4);
+    assert.equal(first[0]!.group_ref, first[1]!.group_ref);
+    assert.deepEqual(first.map((row) => row.measurement_type_concept_id), [32858, 32858, 32858, 32882, 32858]);
+    assert.deepEqual(first.map((row) => row.measurement_name).slice(0, 3), ["Diastolic blood pressure", "Systolic blood pressure", "Body height"]);
+    const visit = await client.query(`SELECT 1 FROM omop.v_measurement m JOIN omop.visit_occurrence v USING (visit_occurrence_id) WHERE m.measurement_date = v.visit_start_date`);
+    assert.equal(visit.rowCount, 5);
+
+    decide("blood_pressure", "verified");
+    await runCommand(deps(client, { snapshot }).deps);
+    const second = await rows();
+    assert.deepEqual(brief(second).map((row) => row[2]), ["verified", "verified", "unverified", "unverified", "unverified"]);
+    const identity = (list: Array<Record<string, unknown>>) => list.map((row) => [row.measurement_id, row.group_ref]);
+    assert.deepEqual(identity(second), identity(first), "a decision is not a new event");
+
+    decide("body_weight", "rejected");
+    for (let time = 0; time < 2; time += 1) {
+      await runCommand(deps(client, { snapshot }).deps);
+      assert.deepEqual(brief(await rows()).map((row) => row[0]), ["blood_pressure.diastolic", "blood_pressure.systolic", "body_height"]);
+    }
+    assert.equal((await verifyCommand(deps(client, { snapshot }).deps)).result, "verified");
+    const keys = await client.query(`SELECT count(*)::int AS n FROM soap_ehr_etl.source_key_map WHERE source_table = 'Observation'`);
+    assert.equal(keys.rows[0].n, 3 + 2, "the keys of what left are gone");
+  } finally {
+    await client.end();
+  }
+});
+
+test("a measurement without its origin and state, or whose code is not a standard one, stops the load", { skip }, async () => {
+  const client = await connect();
+  const tampered = async (table: string, timing: string, body: string) => {
+    await client.query(`CREATE OR REPLACE FUNCTION omop.zz_measure() RETURNS trigger AS $$ BEGIN ${body} END $$ LANGUAGE plpgsql;
+      CREATE TRIGGER zz_measure ${timing} INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION omop.zz_measure();`);
+    try {
+      await assert.rejects(runCommand(deps(client).deps), fails("verification_failed"), body);
+    } finally {
+      await client.query(`DROP TRIGGER zz_measure ON ${table}; DROP FUNCTION omop.zz_measure()`);
+    }
+  };
+  try {
+    await clean(client);
+    await tampered("omop.x_measurement_meta", "BEFORE", "RETURN NULL;");
+    await tampered("omop.x_measurement_meta", "BEFORE", "NEW.review_state := 'verified'; RETURN NEW;");
+    await tampered("soap_ehr_etl.measurement_dependency", "BEFORE", "RETURN NULL;");
+    await tampered("omop.measurement", "BEFORE", "NEW.value_as_number := NEW.value_as_number + 1; RETURN NEW;");
+    await tampered("omop.measurement", "BEFORE", "NEW.value_source_value := 'PA 130x85'; RETURN NEW;");
+    await client.query(`UPDATE omop.concept SET standard_concept = NULL WHERE concept_id = 3004249`);
+    await assert.rejects(runCommand(deps(client).deps), fails("verification_failed"));
+    await client.query(`UPDATE omop.concept SET standard_concept = 'S' WHERE concept_id = 3004249`);
+    await runCommand(deps(client).deps);
+    await client.query(`UPDATE omop.x_measurement_meta SET review_state = 'verified'`);
+    await assert.rejects(verifyCommand(deps(client).deps), fails("verification_failed"), "a state changed after the load is noticed");
+  } finally {
+    await client.query(`UPDATE omop.concept SET standard_concept = 'S' WHERE concept_id = 3004249`);
     await client.end();
   }
 });

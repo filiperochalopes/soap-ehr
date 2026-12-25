@@ -15,12 +15,14 @@ const LOCK_KEY = 7_040_001; // one executor per database
 const MAX_ID = 2 ** 31 - 1;
 const ID_ATTEMPTS = 25;
 
-type SourceTable = "Appointment" | "CompositionVersion" | "Patient";
-type TargetTable = "note" | "person" | "visit_occurrence";
+type SourceTable = "Appointment" | "CompositionVersion" | "Observation" | "Patient";
+type TargetTable = "measurement" | "measurement_group" | "note" | "person" | "visit_occurrence";
 const MANAGED: Array<[SourceTable, TargetTable]> = [
   ["Patient", "person"],
   ["Appointment", "visit_occurrence"],
   ["CompositionVersion", "note"],
+  ["Observation", "measurement_group"], // the event: a pressure is one
+  ["Observation", "measurement"], // each of its values
 ];
 
 function sha256(value: unknown) {
@@ -162,7 +164,7 @@ export async function readReusable(client: Client): Promise<Map<string, Reusable
   return byNote;
 }
 
-export type TargetCounts = { notes: number; observationPeriods: number; persons: number; providers: number; sections: number; visits: number };
+export type TargetCounts = { measurements: number; notes: number; observationPeriods: number; persons: number; providers: number; sections: number; visits: number };
 
 export async function targetCounts(client: Client): Promise<TargetCounts> {
   const result = await client.query<Record<keyof TargetCounts, string>>(`
@@ -171,11 +173,13 @@ export async function targetCounts(client: Client): Promise<TargetCounts> {
       (SELECT count(*) FROM omop.provider)::text AS providers,
       (SELECT count(*) FROM omop.visit_occurrence)::text AS visits,
       (SELECT count(*) FROM omop.note)::text AS notes,
+      (SELECT count(*) FROM omop.measurement)::text AS measurements,
       (SELECT count(*) FROM omop.x_note_section)::text AS sections,
       (SELECT count(*) FROM omop.observation_period)::text AS "observationPeriods"
   `);
   const row = result.rows[0];
   return {
+    measurements: Number(row.measurements),
     notes: Number(row.notes),
     observationPeriods: Number(row.observationPeriods),
     persons: Number(row.persons),
@@ -187,6 +191,7 @@ export async function targetCounts(client: Client): Promise<TargetCounts> {
 
 export function expectedCounts(snapshot: PublishableSnapshot): TargetCounts {
   return {
+    measurements: snapshot.measurements.reduce((sum, item) => sum + item.values.length, 0),
     notes: snapshot.notes.length,
     observationPeriods: snapshot.periods.length,
     persons: snapshot.persons.length,
@@ -196,9 +201,20 @@ export function expectedCounts(snapshot: PublishableSnapshot): TargetCounts {
   };
 }
 
+const valueKey = (sourceId: string, component: string) => `${sourceId}#${component}`;
+const byKey = (a: readonly unknown[], b: readonly unknown[]) => (String(a[0]) < String(b[0]) ? -1 : 1);
+
 /** Same digest from the snapshot that was meant to be published and from what the database actually holds. */
 export function snapshotDigest(snapshot: PublishableSnapshot) {
   return sha256({
+    measurements: snapshot.measurements
+      .flatMap((item) =>
+        item.values.map((value) => [
+          valueKey(item.sourceId, value.component), item.sourceId, item.personId, item.appointmentId, item.date, item.timestamp, item.origin === "calculation" ? OMOP_CONCEPT.calculatedType : OMOP_CONCEPT.extractedType,
+          value.conceptId, value.sourceValue, value.value, value.unitConceptId, value.unit, value.component, item.origin, item.reviewState, item.timeBasis,
+        ]),
+      )
+      .sort(byKey),
     notes: snapshot.notes
       .map((note) => [note.sourceId, note.personId, note.appointmentId, note.date, note.timestamp, note.title, note.templateCode, note.text, note.sections.map((s) => [s.ordinal, s.type, s.start, s.end])])
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -255,7 +271,26 @@ export async function databaseDigest(client: Client) {
     sectionsOf.set(row.source, list);
   }
   const numeric = (value: string) => Number(value);
+  const measurements = await client.query<Record<string, number | string | null>>(`
+    SELECT map.source_id AS source, gmap.source_id AS event, pmap.source_id AS person, vmap.source_id AS visit,
+           to_char(m.measurement_date, 'YYYY-MM-DD') AS date, to_char(m.measurement_datetime, 'YYYY-MM-DD HH24:MI:SS.MS') AS timestamp,
+           m.measurement_type_concept_id AS type, m.measurement_concept_id AS concept, m.measurement_source_value AS source_value,
+           m.value_as_number AS value, m.unit_concept_id AS unit_concept, m.unit_source_value AS unit,
+           meta.component, meta.origin, meta.review_state, meta.time_basis
+      FROM omop.measurement m
+      LEFT JOIN omop.x_measurement_meta meta ON meta.measurement_id = m.measurement_id
+      LEFT JOIN soap_ehr_etl.source_key_map map ON map.target_table = 'measurement' AND map.target_id = m.measurement_id
+      LEFT JOIN soap_ehr_etl.source_key_map gmap ON gmap.target_table = 'measurement_group' AND gmap.target_id = meta.group_ref
+      LEFT JOIN soap_ehr_etl.source_key_map pmap ON pmap.target_table = 'person' AND pmap.target_id = m.person_id
+      LEFT JOIN soap_ehr_etl.source_key_map vmap ON vmap.target_table = 'visit_occurrence' AND vmap.target_id = m.visit_occurrence_id
+  `);
   return sha256({
+    measurements: measurements.rows
+      .map((row) => [
+        row.source, row.event, Number(row.person), row.visit === null ? null : Number(row.visit), row.date, row.timestamp, row.type,
+        row.concept, row.source_value, Number(row.value), row.unit_concept, row.unit, row.component, row.origin, row.review_state, row.time_basis,
+      ])
+      .sort(byKey),
     notes: notes.rows
       .map((row) => [row.source, numeric(row.person), row.visit == null ? null : numeric(row.visit), row.date, row.timestamp, row.title, row.source_value, row.text, sectionsOf.get(row.source) ?? []])
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -266,6 +301,7 @@ export async function databaseDigest(client: Client) {
 }
 
 const CHECK_LABELS: Record<keyof TargetCounts, string> = {
+  measurements: "MEASUREMENTS",
   notes: "NOTES",
   observationPeriods: "OBSERVATION_PERIODS",
   persons: "PERSONS",
@@ -288,6 +324,7 @@ async function verifyWritten(client: Client, snapshot: PublishableSnapshot) {
       (SELECT count(*) FROM omop.note n LEFT JOIN omop.person p ON p.person_id = n.person_id WHERE p.person_id IS NULL) +
       (SELECT count(*) FROM omop.note n LEFT JOIN omop.visit_occurrence v ON v.visit_occurrence_id = n.visit_occurrence_id
         WHERE n.visit_occurrence_id IS NOT NULL AND v.visit_occurrence_id IS NULL) +
+      (SELECT count(*) FROM omop.measurement m LEFT JOIN omop.person p ON p.person_id = m.person_id WHERE p.person_id IS NULL) +
       (SELECT count(*) FROM omop.observation_period o LEFT JOIN omop.person p ON p.person_id = o.person_id WHERE p.person_id IS NULL)
     )::text AS count
   `);
@@ -298,10 +335,27 @@ async function verifyWritten(client: Client, snapshot: PublishableSnapshot) {
       (SELECT count(*) FROM omop.person WHERE person_source_value IS NOT NULL OR month_of_birth IS NOT NULL
          OR day_of_birth IS NOT NULL OR birth_datetime IS NOT NULL) +
       (SELECT count(*) FROM omop.visit_occurrence WHERE visit_source_value IS NOT NULL OR provider_id IS NOT NULL) +
+      (SELECT count(*) FROM omop.measurement WHERE provider_id IS NOT NULL OR value_source_value IS NOT NULL) +
       (SELECT count(*) FROM omop.note WHERE provider_id IS NOT NULL)
     )::text AS count
   `);
   checks.push({ actual: Number(identifying.rows[0].count), expected: 0, name: "IDENTIFYING_COLUMNS" });
+
+  // without its origin and review state a value would pass for a plain measurement: every row has them, or nothing goes out
+  const unmarked = await client.query<{ count: string }>(`
+    SELECT count(*)::text AS count FROM omop.measurement m
+      LEFT JOIN omop.x_measurement_meta meta ON meta.measurement_id = m.measurement_id
+      LEFT JOIN soap_ehr_etl.measurement_dependency dependency ON dependency.group_ref = meta.group_ref
+     WHERE dependency.group_ref IS NULL
+  `);
+  checks.push({ actual: Number(unmarked.rows[0].count), expected: 0, name: "MEASUREMENTS_WITHOUT_META" });
+  const unmapped = await client.query<{ count: string }>(`
+    SELECT count(*)::text AS count FROM omop.measurement m
+      JOIN omop.concept concept ON concept.concept_id = m.measurement_concept_id
+      JOIN omop.concept unit ON unit.concept_id = m.unit_concept_id
+     WHERE (concept.domain_id, concept.standard_concept, unit.domain_id, unit.standard_concept) IS DISTINCT FROM ('Measurement', 'S', 'Unit', 'S')
+  `);
+  checks.push({ actual: Number(unmapped.rows[0].count), expected: 0, name: "MEASUREMENTS_WITHOUT_STANDARD_CONCEPT" });
 
   const notes = await client.query<{ note_text: string; sections: Array<{ start: number; end: number }> | null }>(`
     SELECT note.note_text,
@@ -328,6 +382,9 @@ export async function publish(client: Client, snapshot: PublishableSnapshot, run
   await client.query("BEGIN");
   try {
     // This ETL owns these CDM tables. If another domain ever depends on them, its ETL joins this transaction.
+    await client.query("DELETE FROM soap_ehr_etl.measurement_dependency");
+    await client.query("DELETE FROM omop.x_measurement_meta");
+    await client.query("DELETE FROM omop.measurement");
     await client.query("DELETE FROM omop.x_note_section");
     await client.query("DELETE FROM omop.note");
     await client.query("DELETE FROM omop.observation_period");
@@ -342,7 +399,7 @@ export async function publish(client: Client, snapshot: PublishableSnapshot, run
       );
     }
 
-    const keep: Record<TargetTable, string[]> = { note: [], person: [], visit_occurrence: [] };
+    const keep: Record<TargetTable, string[]> = { measurement: [], measurement_group: [], note: [], person: [], visit_occurrence: [] };
     const personIds = new Map<number, number>();
     for (const person of snapshot.persons) {
       const id = await allocateId(client, "Patient", String(person.id), "person", sha256(person));
@@ -420,6 +477,48 @@ export async function publish(client: Client, snapshot: PublishableSnapshot, run
       }
     }
 
+    for (const item of snapshot.measurements) {
+      const group = await allocateId(client, "Observation", item.sourceId, "measurement_group", sha256(item));
+      keep.measurement_group.push(item.sourceId);
+      for (const value of item.values) {
+        const key = valueKey(item.sourceId, value.component);
+        const id = await allocateId(client, "Observation", key, "measurement", sha256([item.sourceId, value]));
+        keep.measurement.push(key);
+        await client.query(
+          `INSERT INTO omop.measurement (
+             measurement_id, person_id, measurement_concept_id, measurement_date, measurement_datetime,
+             measurement_type_concept_id, value_as_number, unit_concept_id, visit_occurrence_id,
+             measurement_source_value, measurement_source_concept_id, unit_source_value
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11)`,
+          [
+            id,
+            personIds.get(item.personId),
+            value.conceptId,
+            item.date,
+            item.timestamp,
+            item.origin === "calculation" ? OMOP_CONCEPT.calculatedType : OMOP_CONCEPT.extractedType,
+            value.value,
+            value.unitConceptId,
+            item.appointmentId === null ? null : (visitIds.get(item.appointmentId) ?? null),
+            value.sourceValue,
+            value.unit,
+          ],
+        );
+        await client.query(
+          `INSERT INTO omop.x_measurement_meta (measurement_id, group_ref, component, origin, review_state, time_basis)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, group, value.component, item.origin, item.reviewState, item.timeBasis],
+        );
+      }
+      for (const dependency of item.dependencies) {
+        await client.query("INSERT INTO soap_ehr_etl.measurement_dependency (group_ref, observation_id, source_version_id) VALUES ($1, $2, $3)", [
+          group,
+          dependency.observationId,
+          dependency.sourceVersionId,
+        ]);
+      }
+    }
+
     for (const period of snapshot.periods) {
       const personId = personIds.get(period.personId);
       await client.query(
@@ -448,7 +547,7 @@ export async function publish(client: Client, snapshot: PublishableSnapshot, run
        ) VALUES (
          'soap-ehr de-identified analytical projection', 'soap-ehr', 'soap-ehr local operator',
          'De-identified, pseudonymized, read-only OMOP projection of the clinical record. Treat as sensitive.',
-         'docs/omop.md', 'scripts/omop-etl.ts', $1, DATE '2024-09-30', '5.4.2', 0, 'bootstrap-2026-08'
+         'docs/omop.md', 'scripts/omop-etl.ts', $1, DATE '2024-09-30', '5.4.2', 0, 'bootstrap-2026-12'
        )`,
       [snapshot.snapshotAt.toISOString().slice(0, 10)],
     );

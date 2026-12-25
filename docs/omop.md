@@ -39,9 +39,31 @@ Official references:
 | clinical dates of a person's published events | `OBSERVATION_PERIOD` | earliest and latest shifted date |
 | extraction metadata | `CDM_SOURCE`, `soap_ehr_etl.etl_run` | each run records its status, policy version, NER revision and counts, or a fixed failure label |
 
-`MEASUREMENT` (and the other clinical domains) are not populated yet: they
-depend on the structured observations of steps 7 to 9 of the plan. SOAP prose is
-never guessed into a coded fact.
+| each value of a measurement in force ([enrichment.md](enrichment.md)) | `MEASUREMENT` + `omop.x_measurement_meta` | verified or not; two rows for a pressure; standard concept and unit; type NLP (32858), or Standard algorithm from EHR (32882) for the BMI; shifted date, without an hour and without a visit when only the day of the exam is known |
+
+SOAP prose is never guessed into a coded fact here: the ETL reads the observations the enrichment already stored, through
+the same rule as the charts (`app/lib/enrichment/in-force.ts`).
+
+### Measurements: read them from `omop.v_measurement`
+
+`MEASUREMENT` has no column to say that a value was read from text by rules or that nobody checked it. That is in
+`omop.x_measurement_meta`, one row per measurement, and `omop.v_measurement` joins the two. **Use the view, and take the
+metadata along in any export**: the bare table makes an unverified reading look like any other measurement.
+
+| Column | Meaning |
+| --- | --- |
+| `origin` | `text-extraction` or `calculation` |
+| `review_state` | `unverified` or `verified`; for a calculation, of its inputs |
+| `group_ref` | joins the values of one event. Count events by it, not by rows |
+| `component` | `systolic`, `diastolic` or `value` |
+| `time_basis` | `encounter`, or `document-date` (the day written next to the result) |
+
+- Ids do not change when a value is verified. A rejection removes every value of the event and the BMI that used it.
+- A result copied into several notes is one event.
+- A note blocked by the name protection still contributes its numbers: they carry no text.
+- A row without its metadata, or whose concept or unit is not a standard one, stops the publication.
+- Nothing appears before the notes are read: the automatic reading is off by default and old notes need
+  `pnpm enrich:backfill`.
 
 ### What the protection does to a text
 
@@ -119,7 +141,8 @@ text, names, identifiers, SQL or a driver message.
 ### Private control data (`soap_ehr_etl`)
 
 `source_key_map` (opaque random ids; the invalidation hash of each note),
-`person_alias`, `person_date_shift`, `etl_run`, `schema_version`. **Back this
+`person_alias`, `person_date_shift`, `measurement_dependency` (which readings each
+measurement rests on), `etl_run`, `schema_version`. **Back this
 schema up with the clinical data**: without the maps and the shifts the
 continuity of pseudonyms and dates across rebuilds is lost. Nothing in it is
 readable by the MCP or by research users.
@@ -133,7 +156,9 @@ tests:
 - 8507, Male;
 - 8532, Female;
 - 9202, Outpatient Visit;
-- 32817, EHR.
+- 32817, EHR; 32858, NLP; 32882, Standard algorithm from EHR;
+- the 37 measurement and 17 unit concepts of `app/lib/enrichment/terminology.ts`, copied from
+  the OHDSI vocabulary v5.0 27-FEB-26 (LOINC 2.80, SNOMED CT International 2025-02-01, UCUM 1.8.2).
 
 This bootstrap is not a substitute for the OHDSI Standardized Vocabularies. A
 real research environment must load a licensed Athena export, document its
@@ -231,5 +256,6 @@ Two suites need a real service and are skipped otherwise:
 
 The extended cadastro (initials, social name); the independent recall evaluation of
 the policy; scheduling the nightly job on the server and measuring it on the target
-CPU (step 5, authorization needed); `MEASUREMENT` (step 9). Plugins and the export still
+CPU (step 5, authorization needed); a clinical review of the measurement codes; linking a
+measurement to its `NOTE`; the OHDSI Data Quality Dashboard. Plugins and the export still
 use the older `scrubClinicalText` rules, without the name service.

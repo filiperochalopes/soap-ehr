@@ -5,6 +5,10 @@
 import { createHash } from "node:crypto";
 
 import { compositionSchema } from "../../app/lib/ehr/rm";
+import { readEnrichmentComposition } from "../../app/lib/ehr/templates/enrichment.server";
+import { measurementsInForce, type CurrentMeasurement, type StoredMeasurement } from "../../app/lib/enrichment/in-force";
+import { deriveReviewState, type ReviewEvent } from "../../app/lib/enrichment/review";
+import { componentCode, UNIT_CONCEPTS } from "../../app/lib/enrichment/terminology";
 import { PrivacyFailure, type PrivacyFailureCode } from "../../app/lib/privacy/failure";
 import { AUTHORIZED_NER_REVISIONS, type NerItem, type NerResult } from "../../app/lib/privacy/ner-client.server";
 import { PRIVACY_POLICY_VERSION, PLACEHOLDER_PATTERN, protectClinicalText } from "../../app/lib/privacy/protect";
@@ -42,8 +46,11 @@ export type Plan = {
     inactive: number;
     invalidVisits: number;
     noBirthDate: number;
+    unreadableEnrichments: number;
     unreadableNotes: number;
   };
+  /** In force, verified or not. `appointmentId`: the visit it was measured in, when that visit is published. */
+  measurements: Array<{ appointmentId: number | null; item: CurrentMeasurement; personId: number }>;
   notes: PlannedNote[];
   persons: Array<{ birthDate: Date; gender: string; id: number }>;
   timeZone: string;
@@ -53,6 +60,42 @@ export type Plan = {
 
 function sha256(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** The measurements of every person, from the same rule as the charts and FHIR. Values only: no text goes through here. */
+function planMeasurements(snapshot: IdentifiedSnapshot, personOf: (patientId: number) => number | null, visitOf: (noteId: string, personId: number) => number | null) {
+  const hashes = new Map(snapshot.notes.map((note) => [note.id, note.contentHash])); // current versions only
+  const events = new Map<string, ReviewEvent[]>();
+  for (const { decidedAt, decision, observationId, revision } of snapshot.reviews) {
+    if (decision !== "verified" && decision !== "rejected") {
+      throw new EtlFailure("source_read"); // a decision we cannot read must not pass for "not reviewed"
+    }
+    events.set(observationId, [...(events.get(observationId) ?? []), { decidedAt, decision, revision }]);
+  }
+  const reviews = new Map([...events].map(([id, list]) => [id, deriveReviewState(list)]));
+  const stored = new Map<number, StoredMeasurement[]>();
+  let unreadable = 0;
+  for (const enrichment of snapshot.enrichments) {
+    const personId = personOf(enrichment.sourcePatientId);
+    if (personId === null) {
+      continue;
+    }
+    try {
+      const read = readEnrichmentComposition(enrichment.content).map((measurement) => ({ compositionVersionId: enrichment.id, measurement }));
+      stored.set(personId, [...(stored.get(personId) ?? []), ...read]);
+    } catch {
+      unreadable += 1;
+    }
+  }
+  const measurements: Plan["measurements"] = [...stored].flatMap(([personId, list]) =>
+    measurementsInForce(list, (item) => hashes.get(item.sourceVersionId) === item.sourceHash, reviews).map((item) => ({
+      // a dated result was only written down in that visit
+      appointmentId: item.timeBasis === "encounter" ? visitOf(item.sourceVersionId, personId) : null,
+      item,
+      personId,
+    })),
+  );
+  return { measurements, unreadable };
 }
 
 /** Changing a cadastro name, the policy or the accepted service builds invalidates the stored protected text. */
@@ -79,7 +122,7 @@ export function planSnapshot(snapshot: IdentifiedSnapshot, reusable: ReadonlyMap
   }
   const canonical = (patientId: number) => canonicalIds.get(patientId) ?? patientId;
 
-  const excluded = { draft: 0, emptyNotes: 0, inactive: 0, invalidVisits: 0, noBirthDate: 0, unreadableNotes: 0 };
+  const excluded = { draft: 0, emptyNotes: 0, inactive: 0, invalidVisits: 0, noBirthDate: 0, unreadableEnrichments: 0, unreadableNotes: 0 };
   const persons: Plan["persons"] = [];
   for (const patient of snapshot.patients) {
     if (patient.mergedIntoPatientId != null) {
@@ -168,7 +211,18 @@ export function planSnapshot(snapshot: IdentifiedSnapshot, reusable: ReadonlyMap
     notes.push({ ...base, pending: sections, reuse: null });
   }
 
-  return { aliases, excluded, notes, persons, timeZone: snapshot.timeZone, unreadable, visits };
+  const appointments = new Map(snapshot.notes.map((note) => [note.id, note.appointmentId]));
+  const { measurements, unreadable: unreadableEnrichments } = planMeasurements(
+    snapshot,
+    (patientId) => (eligible.has(canonical(patientId)) ? canonical(patientId) : null),
+    (noteId, personId) => {
+      const appointmentId = appointments.get(noteId) ?? null;
+      return appointmentId !== null && visitPerson.get(appointmentId) === personId ? appointmentId : null;
+    },
+  );
+  excluded.unreadableEnrichments = unreadableEnrichments;
+
+  return { aliases, excluded, measurements, notes, persons, timeZone: snapshot.timeZone, unreadable, visits };
 }
 
 export type BlockedCounts = Partial<Record<PrivacyFailureCode, number>>;
@@ -218,9 +272,25 @@ export type PublishableSnapshot = {
     blocked: BlockedCounts;
     eligibleNotes: number;
     excluded: Plan["excluded"];
+    measurements: { unverified: number; verified: number };
     publishedNotes: number;
     reusedNotes: number;
   };
+  /** One per event; a pressure has two values. */
+  measurements: Array<{
+    appointmentId: number | null;
+    date: string;
+    /** What withdraws it as soon as it changes: the readings it rests on and, except for mere copies, the note of each. */
+    dependencies: Array<{ observationId: string; sourceVersionId: string | null }>;
+    origin: CurrentMeasurement["origin"];
+    personId: number;
+    reviewState: CurrentMeasurement["reviewState"];
+    sourceId: string;
+    timeBasis: CurrentMeasurement["timeBasis"];
+    /** Null when only the day is known. */
+    timestamp: string | null;
+    values: Array<{ component: string; conceptId: number; sourceValue: string; unit: string; unitConceptId: number; value: number }>;
+  }>;
   nerRevision: string | null;
   notes: Array<{
     appointmentId: number | null;
@@ -301,6 +371,35 @@ export function buildPublishable(
     });
   }
 
+  const planned = new Map(plan.measurements.map(({ item }) => [item.id, item]));
+  const measurements = plan.measurements.map(({ appointmentId, item, personId }): PublishableSnapshot["measurements"][number] => {
+    const dated = item.timeBasis === "document-date";
+    const wall = clinicWallTime(new Date(item.effectiveAt), shiftOf(personId), dated ? "UTC" : plan.timeZone);
+    const readings = item.origin === "calculation" ? item.inputs.map((id) => planned.get(id)!) : [item];
+    return {
+      appointmentId,
+      date: wall.date,
+      dependencies: readings.flatMap((reading) => [
+        { observationId: reading.id, sourceVersionId: reading.sourceVersionId },
+        ...reading.copyIds.map((observationId) => ({ observationId, sourceVersionId: null })),
+      ]),
+      origin: item.origin,
+      personId,
+      reviewState: item.reviewState,
+      sourceId: item.id,
+      timeBasis: item.timeBasis,
+      timestamp: dated ? null : wall.timestamp,
+      values: item.values.map(({ component, unit, value }) => {
+        const unitConceptId = (UNIT_CONCEPTS as Record<string, number>)[unit];
+        if (!unitConceptId) {
+          throw new EtlFailure("publication_failed"); // never a number without its unit
+        }
+        const sourceValue = item.values.length > 1 ? `${item.kind}.${component}` : item.kind;
+        return { component, conceptId: componentCode(item.kind, component).conceptId, sourceValue, unit, unitConceptId, value };
+      }),
+    };
+  });
+
   const spans = new Map<number, { end: string; start: string }>();
   const widen = (personId: number, startDate: string, endDate: string) => {
     const current = spans.get(personId);
@@ -315,6 +414,9 @@ export function buildPublishable(
   for (const note of notes) {
     widen(note.personId, note.date, note.date);
   }
+  for (const measurement of measurements) {
+    widen(measurement.personId, measurement.date, measurement.date);
+  }
 
   return {
     aliases: plan.aliases,
@@ -322,9 +424,14 @@ export function buildPublishable(
       blocked: protection.blocked,
       eligibleNotes: plan.notes.length,
       excluded: plan.excluded,
+      measurements: {
+        unverified: measurements.filter((item) => item.reviewState === "unverified").length,
+        verified: measurements.filter((item) => item.reviewState === "verified").length,
+      },
       publishedNotes: notes.length,
       reusedNotes: plan.notes.filter((note) => note.reuse).length,
     },
+    measurements,
     nerRevision: protection.nerRevision,
     notes,
     periods: [...spans.entries()].map(([personId, span]) => ({ endDate: span.end, personId, startDate: span.start })),

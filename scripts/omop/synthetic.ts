@@ -2,11 +2,14 @@
  * Synthetic clinical data for the ETL tests. Every name, number and text is invented. `SENTINELS` are the strings that
  * must never appear in anything the projection releases: tests sweep every output for each of them.
  */
+import { compositionNarrativeSections, compositionSchema } from "../../app/lib/ehr/rm";
+import { buildEnrichmentComposition, readEnrichmentComposition } from "../../app/lib/ehr/templates/enrichment.server";
 import { buildNarrativeComposition } from "../../app/lib/ehr/templates/narrative";
-import { buildSoapComposition, SOAP_TEMPLATE_ID } from "../../app/lib/ehr/templates/soap";
+import { buildSoapComposition, SOAP_NODE_IDS, SOAP_TEMPLATE_ID } from "../../app/lib/ehr/templates/soap";
+import { planEnrichment } from "../../app/lib/enrichment/plan.server";
 import { NARRATIVE_TEMPLATE_ID } from "../../app/lib/ehr/templates/narrative";
 import { AUTHORIZED_NER_REVISIONS, type NerItem, type NerResult } from "../../app/lib/privacy/ner-client.server";
-import type { IdentifiedSnapshot } from "./snapshot";
+import type { IdentifiedNote, IdentifiedSnapshot } from "./snapshot";
 
 export const THIRD_PARTY_NAMES = ["Zoelma Idenor", "Vilmar Tadeu"];
 
@@ -66,7 +69,45 @@ const FIRST_NOTE = {
   p: "Manter conduta. O genro Vilmar Tadeu acompanha.",
 };
 
+/** What the real extractor makes of a note, in the shape the snapshot has it. */
+export function enrichmentOf(note: IdentifiedNote): IdentifiedSnapshot["enrichments"][number] {
+  const objective = compositionNarrativeSections(compositionSchema.parse(note.content)).find((section) => section.nodeId === SOAP_NODE_IDS.objective);
+  const { measurements } = planEnrichment(
+    { contentHash: note.contentHash, encounteredAt: note.encounteredAt, id: note.id, nodeId: SOAP_NODE_IDS.objective, text: objective?.text ?? "" },
+    [],
+    note.encounteredAt,
+  );
+  return {
+    content: buildEnrichmentComposition({ composer: { id: 9, name: "Extração automática" }, encounteredAt: note.encounteredAt, measurements }),
+    id: note.id.replace(/^0{8}/, "e0000000"),
+    sourcePatientId: note.sourcePatientId,
+  };
+}
+
+/** Adds a note with this Objective, already read, as if it had been saved. Returns its measurements. */
+export function addNote(snapshot: IdentifiedSnapshot, input: { appointmentId?: number; at: string; n: number; objective: string; patientId: number }) {
+  const note: IdentifiedNote = {
+    appointmentId: input.appointmentId ?? null,
+    content: soap("Paciente Sintética", input.at, { o: input.objective }),
+    contentHash: String(input.n).padStart(64, "0"),
+    encounteredAt: AT(input.at),
+    id: `00000000-0000-4000-8000-${String(input.n).padStart(12, "0")}`,
+    sourcePatientId: input.patientId,
+    templateId: SOAP_TEMPLATE_ID,
+  };
+  const enrichment = enrichmentOf(note);
+  snapshot.notes.push(note);
+  snapshot.enrichments.push(enrichment);
+  return readEnrichmentComposition(enrichment.content);
+}
+
 export function syntheticSnapshot(): IdentifiedSnapshot {
+  const snapshot = notesOnly();
+  const readable = snapshot.notes.filter((note) => note.templateId === SOAP_TEMPLATE_ID && compositionSchema.safeParse(note.content).success);
+  return { ...snapshot, enrichments: readable.map(enrichmentOf) };
+}
+
+function notesOnly(): IdentifiedSnapshot {
   return {
     appointments: [
       { end: AT("2026-03-12T13:30:00Z"), id: 101, patientId: 1, start: AT("2026-03-12T13:00:00Z"), status: "fulfilled" },
@@ -76,6 +117,7 @@ export function syntheticSnapshot(): IdentifiedSnapshot {
       { end: AT("2026-05-03T13:00:00Z"), id: 105, patientId: 3, start: AT("2026-05-03T14:00:00Z"), status: "fulfilled" },
     ],
     contacts: [{ name: "Rosalvo Tibúrcio", patientId: 1 }],
+    enrichments: [],
     notes: [
       {
         appointmentId: 101,
@@ -159,6 +201,7 @@ export function syntheticSnapshot(): IdentifiedSnapshot {
       { active: true, birthDate: null, gender: "unknown", id: 5, isDraft: false, mergedIntoPatientId: null, name: "Sem Nascimento" },
       { active: false, birthDate: AT("1970-02-02T00:00:00Z"), gender: "male", id: 6, isDraft: false, mergedIntoPatientId: null, name: "Inativo Removido" },
     ],
+    reviews: [],
     snapshotAt: AT("2026-12-20T12:00:00Z"),
     timeZone: "America/Bahia",
   };

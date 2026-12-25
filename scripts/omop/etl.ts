@@ -50,7 +50,7 @@ function workOf(plan: Plan) {
 }
 
 function sourceOf(plan: Plan) {
-  return { aliases: plan.aliases.length, notes: plan.notes.length, persons: plan.persons.length, visits: plan.visits.length };
+  return { aliases: plan.aliases.length, measurements: plan.measurements.length, notes: plan.notes.length, persons: plan.persons.length, visits: plan.visits.length };
 }
 
 /** Pending compositions that ALL failed: the service was unusable, so nothing new is promoted. */

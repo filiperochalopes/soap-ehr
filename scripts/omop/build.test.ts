@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { SOAP_TEMPLATE_ID } from "../../app/lib/ehr/templates/soap";
@@ -11,7 +12,10 @@ import {
   type PublishableSnapshot,
   type ReusableNote,
 } from "./build";
-import { fakeDetect, findSentinel, SENTINELS, syntheticSnapshot } from "./synthetic";
+import { MEASUREMENT_CATALOG, MEASUREMENT_KINDS } from "../../app/lib/enrichment/catalog";
+import { componentCode, UNIT_CONCEPTS } from "../../app/lib/enrichment/terminology";
+import type { IdentifiedSnapshot } from "./snapshot";
+import { addNote, fakeDetect, findSentinel, SENTINELS, syntheticSnapshot } from "./synthetic";
 
 const SHIFTS = new Map([
   [1, -100],
@@ -31,7 +35,7 @@ async function publishable(reusable = new Map<string, ReusableNote>(), failOn?: 
 test("planning keeps canonical, non-draft, active patients with a birth date and counts the rest by reason", () => {
   const plan = planSnapshot(syntheticSnapshot(), new Map());
   assert.deepEqual(plan.persons.map((person) => person.id), [1, 3]);
-  assert.deepEqual(plan.excluded, { draft: 1, emptyNotes: 1, inactive: 1, invalidVisits: 1, noBirthDate: 1, unreadableNotes: 1 });
+  assert.deepEqual(plan.excluded, { draft: 1, emptyNotes: 1, inactive: 1, invalidVisits: 1, noBirthDate: 1, unreadableEnrichments: 0, unreadableNotes: 1 });
   assert.deepEqual(plan.aliases, [
     { canonicalId: 1, sourceId: 1 },
     { canonicalId: 1, sourceId: 2 },
@@ -270,4 +274,105 @@ test("the sentinel sweep finds every leak in text and ignores digits that are ra
     run_id: "b467fa2c-d6a4-4f7c-ab46-f5678cf0f210",
   };
   assert.equal(findSentinel(JSON.stringify(random)), undefined);
+});
+
+async function measured(prepare: (snapshot: IdentifiedSnapshot) => void, failOn?: () => string) {
+  const snapshot = syntheticSnapshot();
+  snapshot.enrichments = [];
+  prepare(snapshot);
+  const plan = planSnapshot(snapshot, new Map());
+  const out = buildPublishable(plan, await protectPlannedNotes(plan, fakeDetect({ fail: failOn }).detect), SHIFTS, snapshot.snapshotAt);
+  return { out, plan, rows: out.measurements.flatMap((item) => item.values.map((value) => `${value.sourceValue}=${value.value}`)).sort() };
+}
+const review = (observationId: string, decision: string, revision = 1) => ({ decidedAt: new Date(revision), decision, observationId, revision });
+
+test("a pressure is one event with two values; the review and the visit of the event go with it", async () => {
+  const { out, rows } = await measured((snapshot) => {
+    const [pressure] = addNote(snapshot, { appointmentId: 101, at: "2026-03-12T13:00:00Z", n: 50, objective: "PA 130x85", patientId: 2 }); // the merged cadastro
+    snapshot.reviews.push(review(pressure!.id, "verified"));
+  });
+  assert.deepEqual(rows, ["blood_pressure.diastolic=85", "blood_pressure.systolic=130"]);
+  const [event] = out.measurements;
+  assert.deepEqual([event!.personId, event!.appointmentId, event!.reviewState, event!.origin], [1, 101, "verified", "text-extraction"]);
+  assert.deepEqual([event!.date, event!.timestamp], ["2025-12-02", "2025-12-02 10:00:00.000"], "moved by the shift of the person, like the note");
+  assert.deepEqual(event!.values.map((value) => [value.conceptId, value.unitConceptId]), [[3004249, 8876], [3012888, 8876]]);
+  assert.deepEqual(out.coverage.measurements, { unverified: 0, verified: 1 });
+});
+
+test("rejecting the weight takes the calculation, not the height; unverified values are published", async () => {
+  const objective = "peso 72 kg, altura 1,67 m";
+  const before = await measured((snapshot) => void addNote(snapshot, { at: "2026-03-12T13:00:00Z", n: 50, objective, patientId: 1 }));
+  assert.deepEqual(before.out.measurements.map((item) => [item.values[0]!.sourceValue, item.reviewState, item.origin]).sort(), [
+    ["body_height", "unverified", "text-extraction"], ["body_mass_index", "unverified", "calculation"], ["body_weight", "unverified", "text-extraction"],
+  ]);
+  const bmi = before.out.measurements.find((item) => item.origin === "calculation")!;
+  const inputs = before.out.measurements.filter((item) => item !== bmi).map((item) => item.sourceId);
+  assert.deepEqual(bmi.dependencies.map((item) => item.observationId).sort(), inputs.sort(), "it falls with either of them");
+  const after = await measured((snapshot) => {
+    const list = addNote(snapshot, { at: "2026-03-12T13:00:00Z", n: 50, objective, patientId: 1 });
+    const { id } = list.find((item) => item.kind === "body_weight")!;
+    snapshot.reviews.push(review(id, "rejected", 2), review(id, "verified", 1));
+  });
+  assert.deepEqual(after.rows, ["body_height=167"]);
+});
+
+test("a dated result has a day, no hour and no visit; its copies are one event and widen the period", async () => {
+  const lab = "Lab (20/11/2025) LDL 118";
+  const { out, rows } = await measured((snapshot) => {
+    addNote(snapshot, { appointmentId: 101, at: "2026-03-12T13:00:00Z", n: 50, objective: lab, patientId: 1 });
+    addNote(snapshot, { at: "2026-03-20T13:00:00Z", n: 51, objective: lab, patientId: 1 });
+  });
+  assert.deepEqual(rows, ["ldl_cholesterol=118"]);
+  const [event] = out.measurements;
+  assert.deepEqual([event!.date, event!.timestamp, event!.appointmentId, event!.timeBasis], ["2025-08-12", null, null, "document-date"]);
+  assert.equal(event!.dependencies.length, 2, "rejecting the copy withdraws it too");
+  assert.deepEqual(event!.dependencies.map((item) => item.sourceVersionId === null), [false, true], "correcting the note of the copy does not");
+  assert.equal(out.periods.find((period) => period.personId === 1)!.startDate, "2025-08-12");
+});
+
+test("a result verified in any of its copies is verified", async () => {
+  const { out } = await measured((snapshot) => {
+    const read = [50, 51].map((n) => addNote(snapshot, { at: `2026-03-${n - 30}T13:00:00Z`, n, objective: "Lab (20/11/2025) LDL 118", patientId: 1 })[0]!);
+    snapshot.reviews.push(review(read[1]!.id, "verified"));
+  });
+  assert.deepEqual(out.measurements.map((item) => item.reviewState), ["verified"]);
+});
+
+test("measurements of excluded people, of corrected notes and of other visits are left out", async () => {
+  const { out, plan, rows } = await measured((snapshot) => {
+    addNote(snapshot, { at: "2026-05-04T13:30:00Z", n: 50, objective: "peso 50 kg", patientId: 4 }); // a draft
+    addNote(snapshot, { appointmentId: 102, at: "2026-03-12T13:00:00Z", n: 51, objective: "peso 60 kg", patientId: 1 }); // that visit did not happen
+    addNote(snapshot, { at: "2026-03-13T13:00:00Z", n: 52, objective: "peso 70 kg", patientId: 1 });
+    snapshot.notes.at(-1)!.contentHash = "f".repeat(64);
+    snapshot.enrichments.push({ content: { not: "an enrichment" }, id: "e0000000-0000-4000-8000-000000000099", sourcePatientId: 1 });
+  });
+  assert.deepEqual(rows, ["body_weight=60"]);
+  assert.equal(out.measurements[0]!.appointmentId, null);
+  assert.equal(plan.excluded.unreadableEnrichments, 1);
+});
+
+test("a note blocked by the name service still gives its numbers, which carry no text", async () => {
+  const { out, rows } = await measured((snapshot) => void addNote(snapshot, { at: "2026-03-12T13:00:00Z", n: 50, objective: "peso 72 kg", patientId: 1 }), () => "ner_busy");
+  assert.equal(out.notes.length, 0);
+  assert.deepEqual(rows, ["body_weight=72"]);
+  assert.doesNotMatch(JSON.stringify(out.measurements), /peso 72/);
+});
+
+test("a decision that cannot be read stops the load instead of passing for not reviewed", async () => {
+  await assert.rejects(measured((snapshot) => void snapshot.reviews.push(review("x", "maybe"))), (error: unknown) => error instanceof EtlFailure && error.code === "source_read");
+});
+
+test("the installed vocabulary has every code the measurements use, as a standard concept", () => {
+  const sql = readFileSync("omop/schema/bootstrap-vocabulary.sql", "utf8");
+  const concepts = new Map([...sql.matchAll(/^ {2}\((\d+), '((?:[^']|'')*)', '([^']+)', '([^']+)', '[^']+', 'S', '([^']+)'/gm)].map((row) => [Number(row[1]), row.slice(2)]));
+  const vocabulary = { "http://loinc.org": "LOINC", "http://snomed.info/sct": "SNOMED" };
+  for (const kind of MEASUREMENT_KINDS) {
+    for (const { component, unit } of MEASUREMENT_CATALOG[kind].values) {
+      const { code, conceptId, display, system } = componentCode(kind, component);
+      assert.deepEqual(concepts.get(conceptId), [display, "Measurement", vocabulary[system], code], kind);
+      assert.equal(concepts.get(UNIT_CONCEPTS[unit])?.[1], "Unit", unit);
+      const source = kind === "blood_pressure" ? `${kind}.${component}` : kind;
+      assert.match(sql, new RegExp(`\\('${source.replace(".", "\\.")}', 0, 'soap-ehr', '.*', ${conceptId}, `), source);
+    }
+  }
 });

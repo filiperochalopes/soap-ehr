@@ -2,6 +2,8 @@ export const OMOP_CONCEPT = {
   ehrType: 32817,
   femaleGender: 8532,
   maleGender: 8507,
+  calculatedType: 32882,
+  extractedType: 32858,
   noMatchingConcept: 0,
   outpatientVisit: 9202,
 } as const;
