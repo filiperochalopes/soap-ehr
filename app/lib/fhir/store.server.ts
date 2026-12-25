@@ -20,6 +20,9 @@ import {
   parseSoapObservationFhirId,
   parseCompositionFhirId,
 } from "~/lib/fhir/ids";
+import type { MeasurementHistory } from "~/lib/fhir/measurement";
+import type { MeasurementSearch } from "~/lib/fhir/measurement-search";
+import { findMeasurement, findMeasurementOfProvenance, searchMeasurements } from "~/lib/fhir/measurements.server";
 import { toFhirNarrativeComposition } from "~/lib/fhir/narrative";
 import {
   toFhirClinicalImpression,
@@ -120,6 +123,13 @@ function confirmationExtension(value: string) {
 }
 
 export type FhirStore = {
+  /** A measurement read from a note, with its trail of decisions. Null when the id was never one. */
+  getMeasurement: (fhirId: string) => Promise<MeasurementHistory | null>;
+  getMeasurementOfProvenance: (provenanceId: string) => Promise<MeasurementHistory | null>;
+  searchMeasurements: (
+    patientId: number,
+    search: MeasurementSearch,
+  ) => Promise<{ histories: MeasurementHistory[]; total: number; unread: number }>;
   deleteAppointment: (appointmentId: string) => Promise<boolean>;
   deletePatient: (patientId: string) => Promise<boolean>;
   getAppointment: (appointmentId: string) => Promise<FhirResource | null>;
@@ -366,6 +376,10 @@ function jsonEquals(left: unknown, right: unknown) {
 }
 
 class PrismaFhirStore implements FhirStore {
+  getMeasurement = findMeasurement;
+  getMeasurementOfProvenance = findMeasurementOfProvenance;
+  searchMeasurements = searchMeasurements;
+
   async deleteAppointment(_appointmentId: string): Promise<boolean> {
     throw new Error("FHIR deletion is available only in API_DRY_RUN mode.");
   }
@@ -749,6 +763,11 @@ class PrismaFhirStore implements FhirStore {
 }
 
 class MemoryFhirStore implements FhirStore {
+  // measurements are derived from stored notes, and a dry run stores none
+  getMeasurement = async () => null;
+  getMeasurementOfProvenance = async () => null;
+  searchMeasurements = async () => ({ histories: [], total: 0, unread: 0 });
+
   private appointments = new Map<string, FhirResource>();
   private patients = new Map<string, FhirResource>();
   private relatedResources = new Map<RelatedResourceType, Map<string, FhirResource>>([

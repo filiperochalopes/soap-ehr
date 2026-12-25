@@ -59,7 +59,7 @@ export function toSearchBundle(
 }
 
 export function operationOutcome(
-  severity: "error" | "information",
+  severity: "error" | "information" | "warning",
   code: string,
   details: string,
   diagnostics?: string,

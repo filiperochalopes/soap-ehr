@@ -25,7 +25,14 @@ export default [
   route("fhir/DocumentReference", "routes/fhir.DocumentReference.ts"),
   route("fhir/DocumentReference/:id", "routes/fhir.DocumentReference.$id.ts"),
   route("fhir/Encounter/:id", "routes/fhir.Encounter.$id.ts"),
+  route("fhir/Observation", "routes/fhir.Observation.ts"),
   route("fhir/Observation/:id", "routes/fhir.Observation.$id.ts"),
+  route("fhir/Observation/:id/_history/:vid", "routes/fhir.Observation.$id._history.$vid.ts"),
+  route("fhir/Provenance", "routes/fhir.Provenance.ts"),
+  route("fhir/Provenance/:id", "routes/fhir.Provenance.$id.ts"),
+  ...["CodeSystem", "StructureDefinition", "ValueSet"].map((type) =>
+    route(`fhir/${type}/:id`, "routes/fhir.conformance.$id.ts", { id: `fhir-${type}` }),
+  ),
   route("fhir/Condition/:id", "routes/fhir.Condition.$id.ts"),
   route("fhir/ClinicalImpression/:id", "routes/fhir.ClinicalImpression.$id.ts"),
   layout("routes/app.tsx", [

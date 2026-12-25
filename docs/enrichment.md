@@ -4,8 +4,8 @@
 openEHR observations linked to that note. It is deterministic (rules, no model), runs after the note is saved and never
 changes the note. The design rules are in [AGENTS.md](../AGENTS.md).
 
-**State:** measurements and blood tests are read, stored, charted and reviewed in the patient's history. No FHIR resource,
-OMOP table or MCP tool uses them yet, and the automatic run is off by default (`ENRICHMENT_ENABLED=false`): with it off
+**State:** measurements and blood tests are read, stored, charted and reviewed in the patient's history, and served as FHIR
+([below](#fhir)). No OMOP table or MCP tool uses them yet, and the automatic run is off by default (`ENRICHMENT_ENABLED=false`): with it off
 and nothing stored, the screen is the same as before.
 
 ## What is read
@@ -127,3 +127,42 @@ background: it cannot delay or fail the save. Imported notes, and one lost to a 
 
 **To undo:** set `ENRICHMENT_ENABLED=false`. Existing notes are not affected in any case. Changing a rule requires a new
 version in `VITALS_EXTRACTOR` (or `BMI_FORMULA`), which makes every note pending again.
+
+## FHIR
+
+`GET /fhir/Observation?patient={id}` returns what is in force, from the same reader as the charts, newest first. Nothing is
+stored as FHIR. It needs a `full` token, like the rest of the API. The Objective of a note as text keeps its own id
+(`soap-observation-*`) and contract.
+
+| Question | Answer in the resource |
+| --- | --- |
+| Was it checked? | `status`: `preliminary` until a clinician verifies the transcription, then `final`. Search returns both unless `status` is given |
+| Where did it come from? | extension `capture-origin`: `text-extraction` or `calculation`. Verifying does not change it |
+| Exact review state | extension `extraction-review`; for the BMI, `input-review` (verified only when weight and height are) |
+| A client that ignores extensions | still gets `preliminary` and a sentence in `note` |
+| Who did what | `GET /fhir/Provenance?target=Observation/{id}`: one for the software, one per human decision |
+
+- **Versions.** `meta.versionId` is 1 plus the number of decisions. `/_history/{n}` rebuilds any of them from the trail.
+- **Withdrawal.** Rejected, replaced or read from a note that was corrected: out of the search, and `410 Gone` by id. If it
+  had been `final` and was then rejected, the read answers `entered-in-error` **without the value**. A client that keeps
+  copies has to read by id again, or search again, to learn of it: there is no notification.
+- **Gaps.** A `warning` OperationOutcome in the Bundle says how many notes were not read.
+- **Addresses.** The definitions live under `https://ehr.filipelopes.med.br/fhir` (`FHIR_CANONICAL_BASE`) and are served at
+  those same addresses. They are permanent once published.
+- **Codes** are in `app/lib/enrichment/terminology.ts`, each looked up in the OHDSI vocabulary of 27-FEB-26. Waist, abdomen
+  and hematocrit use SNOMED CT because the LOINC terms available add a site or method the note does not state. "Glicose" in
+  a dated block is taken as serum or plasma glucose, never as fasting. **No clinician has reviewed this table yet.**
+
+To check the resources with the official validator (synthetic data, nothing leaves the machine but the download of public
+packages):
+
+```bash
+FHIR_EXAMPLES_DIR=/tmp/fhir node --import tsx --test app/lib/fhir/measurement.test.ts
+mkdir -p /tmp/ig && cp /tmp/fhir/conformance-*.json /tmp/ig/
+java -jar validator_cli.jar /tmp/fhir -version 4.0.1 -tx n/a -ig /tmp/ig   # 7.0.10: 50 resources, 0 errors
+```
+
+Without a terminology server the validator does not check the codes themselves; that was done against the OHDSI vocabulary.
+
+This material contains content from LOINC (http://loinc.org), copyright Regenstrief Institute, Inc. and the LOINC Committee,
+available at no cost under the license at http://loinc.org/license.
