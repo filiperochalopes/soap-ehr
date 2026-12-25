@@ -5,7 +5,8 @@ openEHR observations linked to that note. It is deterministic (rules, no model),
 changes the note. The design rules are in [AGENTS.md](../AGENTS.md).
 
 **State:** measurements and blood tests are read, stored, charted and reviewed in the patient's history, and served as FHIR
-([below](#fhir)). No OMOP table or MCP tool uses them yet, and the automatic run is off by default (`ENRICHMENT_ENABLED=false`): with it off
+([below](#fhir)), in the de-identified OMOP projection ([omop.md](omop.md)) and through the MCP ([mcp.md](mcp.md)). Nothing
+is in production and the automatic run is off by default (`ENRICHMENT_ENABLED=false`): with it off
 and nothing stored, the screen is the same as before.
 
 ## What is read
@@ -95,7 +96,8 @@ both. It is never reviewed itself: it is `verified` when both inputs are, and it
 
 ## What is in force
 
-`getPatientMeasurements` (`app/lib/enrichment/measurements.server.ts`) is the only reader. It returns unverified readings
+`getPatientMeasurements` (`app/lib/enrichment/measurements.server.ts`) is the only reader for the
+screen and FHIR; the nightly OMOP load applies the same pure rule (`in-force.ts`) to its own snapshot. It returns unverified readings
 by default, with their state, and leaves out what was rejected, what came from a note version that was corrected, and any
 calculation that depended on either. `unreadable` above zero means the series may be incomplete and has to be shown.
 

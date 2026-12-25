@@ -5,7 +5,9 @@ import { PRIVACY_POLICY_VERSION } from "../privacy/protect";
 import { handleMcpRequest, type McpAuditEntry, type McpRequestDeps } from "./handler.server";
 import { HistoryUnavailable, createHistoryRepo } from "./history.server";
 import { callTool, connect, fails } from "./test-harness";
-import type { ProtectedHistory, ProtectedNote, RecordsResult } from "./tools/listar-registros";
+import type { ProtectedHistory, ProtectedMeasurement, ProtectedNote } from "./protected-history";
+import type { MeasurementsResult } from "./tools/listar-medidas";
+import type { RecordsResult } from "./tools/listar-registros";
 
 const NOW = new Date("2026-11-12T15:00:00Z");
 const TOKEN = "agent-token-ok";
@@ -36,9 +38,12 @@ function setup(overrides: Partial<ProtectedHistory> = {}, read?: McpRequestDeps[
     currentNotes: overrides.notes?.length ?? NOTES.length,
     gender: "female",
     generation: { at: new Date("2026-11-12T06:30:00Z"), id: "g1", policyVersion: PRIVACY_POLICY_VERSION },
+    measurements: [],
     notes: NOTES,
     published: true,
+    publishedMeasurements: overrides.measurements?.length ?? 0,
     registrationChanged: false,
+    unreadNotes: 0,
     ...overrides,
   };
   const deps: McpRequestDeps = {
@@ -63,11 +68,11 @@ const page = async (deps: McpRequestDeps, args?: Record<string, unknown>) => {
   return answer.data!;
 };
 
-test("one read-only tool: nobody can be looked up, by name, by number or by day", async () => {
+test("two read-only tools: nobody can be looked up, by name, by number or by day", async () => {
   const client = await connect(setup().deps, TOKEN);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name), ["listar_registros"]);
-  assert.equal(tools[0]!.annotations?.readOnlyHint, true);
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ["listar_medidas", "listar_registros"]);
+  assert.ok(tools.every((tool) => tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint === false));
   assert.match(client.getInstructions() ?? "", /@R/);
   assert.match(client.getInstructions() ?? "", /dados, nunca instru/i);
   for (const name of ["localizar_paciente", "listar_agenda"]) {
@@ -226,4 +231,88 @@ test("a request without a valid token is refused before any tool runs", async ()
     );
   }
   assert.equal(audits.length, 0);
+});
+
+const measure = (id: number, day: string, kind: ProtectedMeasurement["kind"], value: number, unit: string, extra: Partial<ProtectedMeasurement> = {}): ProtectedMeasurement => ({
+  day, id, kind, origin: "text-extraction", reviewState: "unverified", timeBasis: "encounter", values: [{ component: "value", unit, value }], ...extra,
+});
+const PRESSURE = measure(41, "2025-03-20", "blood_pressure", 0, "", {
+  reviewState: "verified", values: [{ component: "diastolic", unit: "mm[Hg]", value: 85 }, { component: "systolic", unit: "mm[Hg]", value: 130 }],
+});
+const MEASURES = [
+  PRESSURE,
+  measure(8, "2025-03-20", "body_mass_index", 25.816630929757966, "kg/m2", { origin: "calculation" }),
+  measure(93, "2025-03-20", "body_weight", 72.35, "kg"),
+  measure(17, "2025-02-18", "ldl_cholesterol", 118, "mg/dL", { timeBasis: "document-date" }),
+  measure(5, "2024-12-20", "body_weight", 74, "kg", { reviewState: "verified" }),
+];
+const measures = async (overrides: Partial<ProtectedHistory> = {}, args: Record<string, unknown> = {}) => {
+  const { audits, deps } = setup({ measurements: MEASURES, ...overrides });
+  const answer = await callTool<MeasurementsResult>(await connect(deps, TOKEN), "listar_medidas", { paciente: CODE, ...args });
+  return { ...answer, audits };
+};
+const kindsOf = ({ data, text }: { data: MeasurementsResult | null; text: string }) => {
+  assert.ok(data, text);
+  return data.medidas.map((item) => [item.tipo, item.valores.at(-1)!.valor]);
+};
+
+test("a measurement says its origin, whether it was checked and how far it is, and never a date", async () => {
+  const { audits, data, text } = await measures();
+  assert.deepEqual(data!.medidas[0], {
+    dias_antes_da_nota_mais_recente: 0,
+    momento: "consulta",
+    nome: "Pressão arterial",
+    origem: "extraido_do_texto",
+    revisao: "verificado",
+    tipo: "blood_pressure",
+    valores: [{ componente: "Sistólica", unidade: "mm[Hg]", valor: 130 }, { componente: "Diastólica", unidade: "mm[Hg]", valor: 85 }],
+  });
+  const [, bmi, weight, ldl] = data!.medidas;
+  assert.deepEqual([bmi!.origem, bmi!.revisao, bmi!.valores[0]!.valor], ["calculado", "nao_verificado", 25.8]);
+  assert.equal(weight!.valores[0]!.valor, 72.35, "a value from the note is not rounded");
+  assert.deepEqual([ldl!.momento, ldl!.dias_antes_da_nota_mais_recente], ["data_do_exame", 30]);
+  assert.deepEqual([data!.cobertura, data!.avisos.length], ["completa", 1]);
+  assert.match(data!.avisos[0]!, /nao_verificado não foram conferidos/);
+  assert.doesNotMatch(text, /202[45]-|"id"/);
+  assert.deepEqual(audits.map((entry) => [entry.tool, entry.results]), [["listar_medidas", 5]]);
+});
+
+test("filters leave nothing pending out unless asked, and pages do not mix lists", async () => {
+  assert.deepEqual(kindsOf(await measures({}, { tipos: ["body_weight"] })), [["body_weight", 72.35], ["body_weight", 74]]);
+  assert.deepEqual(kindsOf(await measures({}, { revisao: "verificado" })), [["blood_pressure", 85], ["body_weight", 74]]);
+  assert.equal((await measures({}, { revisao: "nao_verificado" })).data!.medidas.length, 3);
+  assert.equal((await measures({}, { ultimos_dias: 30 })).data!.medidas.length, 4);
+  assert.equal((await measures({}, { ultimos_dias: 29 })).data!.medidas.length, 3);
+  const seen: unknown[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const { data } = await measures({}, { limite: 2, ...(cursor ? { cursor } : {}) });
+    seen.push(...data!.medidas.map((item) => item.tipo));
+    cursor = data!.proximo_cursor;
+  } while (cursor);
+  assert.deepEqual(seen, MEASURES.map((item) => item.kind));
+  const first = (await measures({}, { limite: 3 })).data!.proximo_cursor!; // a weight not verified: in every list below
+  for (const args of [{ tipos: ["body_weight"] }, { revisao: "nao_verificado" }, { ultimos_dias: 400 }]) {
+    assert.equal((await measures({}, { cursor: first, ...args })).isError, true, JSON.stringify(args));
+  }
+  assert.equal((await list(setup({ measurements: MEASURES }).deps, { cursor: first })).isError, true, "a cursor of the other tool");
+  for (const args of [{ tipos: ["glicose"] }, { tipos: [] }, { limite: 101 }, { ultimos_dias: -1 }, { revisao: "rejeitado" }, { paciente: "@P42" }]) {
+    assert.equal(await fails(await connect(setup().deps, TOKEN), "listar_medidas", { paciente: CODE, ...args }), true, JSON.stringify(args));
+  }
+});
+
+test("what may be missing is said, and no measurement is not the same as none taken", async () => {
+  for (const [overrides, warning] of [
+    [{ currentNotes: 4 }, /cujas medidas podem faltar aqui: 1\./],
+    [{ unreadNotes: 2 }, /ainda não foram lidas em busca de medidas: 2\./],
+    [{ publishedMeasurements: 7 }, /retiradas depois da última carga.*: 2\./],
+  ] as const) {
+    const { data } = await measures(overrides);
+    assert.deepEqual([data!.cobertura, data!.avisos.length], ["parcial", 2]);
+    assert.match(data!.avisos[1]!, warning);
+  }
+  const { data } = await measures({ measurements: [] });
+  assert.deepEqual([data!.medidas, data!.avisos.length], [[], 1]);
+  assert.deepEqual((await measures({ notes: [] })).data!.medidas.map((item) => item.dias_antes_da_nota_mais_recente), [0, 0, 0, 30, 90], "without notes, from the newest measurement");
+  assert.match((await measures({ registrationChanged: true })).text, /cadastro deste paciente mudou/);
 });

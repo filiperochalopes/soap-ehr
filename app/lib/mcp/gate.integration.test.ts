@@ -15,6 +15,7 @@ import test, { after, before } from "node:test";
 import { Client as PgClient } from "pg";
 
 import { fakeDetect } from "../../../scripts/omop/synthetic";
+import { MEASUREMENT_CATALOG } from "../enrichment/catalog";
 
 const url = process.env.INTEGRATION_DATABASE_URL;
 const server = url ? new URL(url) : null;
@@ -67,12 +68,16 @@ async function load() {
   const { prisma } = await import("~/lib/prisma.server");
   const { addTokenToUser } = await import("~/lib/auth.server");
   const compositions = await import("~/lib/ehr/compositions.server");
+  const { enrichNote } = await import("~/lib/enrichment/enrich.server");
+  const { getPatientMeasurements } = await import("~/lib/enrichment/measurements.server");
+  const { recordExtractionReview } = await import("~/lib/enrichment/review.server");
   const { mergePatientRecords } = await import("~/lib/patients.server");
   const { createHistoryRepo, HistoryUnavailable } = await import("./history.server");
   const { runCommand } = await import("../../../scripts/omop/etl");
   const { loadIdentifiedSnapshot } = await import("../../../scripts/omop/snapshot");
   const routes = {
     fhir: await import("~/routes/fhir.Patient"),
+    fhirObservation: await import("~/routes/fhir.Observation"),
     interface: await import("~/routes/app.agenda.events"),
     mcp: await import("~/routes/mcp"),
     references: await import("~/routes/api.agent.references"),
@@ -109,8 +114,8 @@ async function load() {
       requestInit: { headers: signed(tokens.agent) },
     }),
   );
-  const ask = async (paciente: string, args: Record<string, unknown> = {}) => {
-    const result = await agent.callTool({ arguments: { paciente, ...args }, name: "listar_registros" });
+  const ask = async (paciente: string, args: Record<string, unknown> = {}, name = "listar_registros") => {
+    const result = await agent.callTool({ arguments: { paciente, ...args }, name });
     const text = (result.content as Array<{ text: string }>)[0]!.text;
     return { data: (result.isError ? null : JSON.parse(text)) as any, isError: Boolean(result.isError), text };
   };
@@ -121,6 +126,20 @@ async function load() {
     (await compositions.createSoapComposition({
       assessment: "", authorUserId: author.id, encounteredAt: new Date(`${day}T12:00:00Z`), objective: "", patientId, plan: "", subjective: "", ...parts,
     }))!;
+  const read = async (note: { id: string }) => assert.notEqual((await enrichNote(note.id, { apply: true })).outcome, "failed");
+  const decide = async (patientId: number, kind: string, decision: "rejected" | "verified") => {
+    const item = (await getPatientMeasurements(patientId)).measurements.find((candidate) => candidate.kind === kind)!;
+    await recordExtractionReview(
+      { compositionVersionId: item.compositionVersionId, decision, expectedRevision: item.review!.revision, idempotencyKey: randomBytes(12).toString("hex"), observationId: item.id, patientId },
+      { scope: "full", userId: author.id },
+    );
+  };
+  const correct = async (versionId: string) => {
+    const { id, sourceMetadata: _metadata, ...row } = await prisma.compositionVersion.findUniqueOrThrow({ where: { id: versionId } });
+    return prisma.compositionVersion.create({
+      data: { ...row, content: row.content as object, fhirCompositionId: `${row.fhirCompositionId}-v2`, precedingVersionId: id, versionNumber: 2 },
+    });
+  };
   const appointment = (patientId: number, day: string, status = "booked", hour = 12) =>
     prisma.appointment.create({
       data: { appointmentType: "routine", end: new Date(`${day}T${hour}:30:00Z`), patientId, start: new Date(`${day}T${hour}:00:00Z`), status },
@@ -146,7 +165,7 @@ async function load() {
   };
   const rehydrate = async (texto: string) =>
     (await (await run(routes.rehydrate.action, post("/api/agent/rehydrate", { texto }, tokens.report))).json()) as { nao_encontradas: string[]; texto: string };
-  return { appointment, ask, author, codeFor, compositions, createHistoryRepo, get, HistoryUnavailable, mergePatientRecords, patient, post, prisma, publish, rehydrate, routes, run, soap, tokens };
+  return { appointment, ask, author, codeFor, compositions, correct, createHistoryRepo, decide, get, getPatientMeasurements, HistoryUnavailable, mergePatientRecords, patient, post, prisma, publish, read, rehydrate, routes, run, soap, tokens };
 }
 
 let world: ReturnType<typeof load>;
@@ -198,12 +217,12 @@ test("from the agenda to the delivered report, nothing that identifies reaches t
     identifier: { create: [{ system: "https://example.test/cpf", value: CPF }, { system: "https://example.test/cns", value: CNS }] },
     telecom: { create: [{ system: "phone", value: PHONE }, { system: "email", value: EMAIL }] },
   });
-  await w.soap(patient.id, "2026-10-05", {
+  await w.read(await w.soap(patient.id, "2026-10-05", {
     assessment: `HAS de ${NAME}. Odete acompanha.`,
     objective: `PA 130x85. Paciente ${NAME} em bom estado. Contato ${PHONE}.`,
     plan: `Retorno em 20/10/2026. Avisar ${EMAIL}. Quintella, Bastos e Zenaide orientados.`,
     subjective: `Zenaide relata cefaleia. ZENAIDE SABIÁ QUINTELLA também. Mãe ${MOTHER} e ${THIRD_PARTY} ligaram: (71) 99876-5432, 71998765432, ${EMAIL}. CPF ${CPF}, CPF 52998224725, CNS ${CNS}. ${INJECTION}`,
-  });
+  }));
   await w.compositions.createNarrativeComposition({
     authorUserId: w.author.id,
     encounteredAt: new Date("2026-10-15T12:00:00Z"),
@@ -237,6 +256,9 @@ test("from the agenda to the delivered report, nothing that identifies reaches t
   assert.ok(full);
   const code = full.data.paciente.codigo as string;
   answers.push(await w.ask(code, { secoes: ["S", "O", "A", "P"] }), await w.ask(code, { limite: 1 }), await w.ask(code, { cursor: "forjado" }), await w.ask("@R2222222222"));
+  const measured = await w.ask(code, {}, "listar_medidas");
+  assert.equal(measured.data.medidas[0].valores[0].valor, 130);
+  answers.push(measured);
   const everything = [handedText, ...answers.map((answer) => answer.text)].join("\n");
   for (const [label, pattern] of FORBIDDEN) {
     assert.doesNotMatch(everything, pattern, `${label} reached the model`);
@@ -271,7 +293,7 @@ test("a request for a day is refused when malformed", { skip }, async () => {
   assert.equal((await w.run(w.routes.references.loader, w.get("/api/agent/references", w.tokens.report))).status, 405);
 });
 
-test("the login of the MCP reaches the two views and nothing else", { skip }, async () => {
+test("the login of the MCP reaches the three views and nothing else", { skip }, async () => {
   await world;
   const reader = new PgClient({ connectionString: process.env.MCP_DATABASE_URL });
   await reader.connect();
@@ -282,11 +304,14 @@ test("the login of the MCP reaches the two views and nothing else", { skip }, as
        WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_%'
          AND (pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') OR pg_catalog.has_table_privilege(c.oid, 'DELETE, TRUNCATE, TRIGGER'))
        ORDER BY 1`);
-    assert.deepEqual(reached.rows.map((row) => row.name), ["mcp.note", "mcp.patient"]);
+    assert.deepEqual(reached.rows.map((row) => row.name), ["mcp.measurement", "mcp.note", "mcp.patient"]);
     for (const sql of [
       `SELECT name FROM public."Patient"`,
       `SELECT code FROM public."AgentReference"`,
       `SELECT note_text FROM omop.note`,
+      `SELECT value_as_number FROM omop.v_measurement`,
+      `SELECT observation_id FROM soap_ehr_etl.measurement_dependency`,
+      `SELECT decision FROM public."ExtractionReview"`,
       `SELECT shift_days FROM soap_ehr_etl.person_date_shift`,
       `SELECT source_id FROM soap_ehr_etl.source_key_map`,
       `SET ROLE soap_ehr_mcp_owner`,
@@ -345,10 +370,7 @@ test("a change in the record takes effect at once, before any new load", { skip 
   }
 
   // a corrected note leaves, the other one stays, and the gap is announced
-  const { id, sourceMetadata: _metadata, ...first } = await w.prisma.compositionVersion.findUniqueOrThrow({ where: { id: people.get("corrected")!.first } });
-  await w.prisma.compositionVersion.create({
-    data: { ...first, content: first.content as object, fhirCompositionId: `${first.fhirCompositionId}-v2`, precedingVersionId: id, versionNumber: 2 },
-  });
+  await w.correct(people.get("corrected")!.first);
   const corrected = (await read("corrected")).data;
   assert.deepEqual([corrected.cobertura, corrected.registros.length, corrected.registros[0].secoes.S], ["parcial", 1, "Segunda"]);
 
@@ -391,6 +413,110 @@ test("a change in the record takes effect at once, before any new load", { skip 
   // split again: the notes of the other registration were published under this one
   await w.prisma.patient.update({ data: { active: true, mergedIntoPatientId: null }, where: { id: idOf("duplicate") } });
   assert.match((await read("survivor")).text, /cadastro deste paciente mudou/);
+});
+
+test("a measurement has the same value, origin and state in the chart, FHIR, OMOP and the MCP", { skip }, async () => {
+  const w = await world;
+  const { id } = await w.patient("Paciente Medida");
+  await w.read(await w.soap(id, "2026-09-01", { objective: "PA 130x85, peso 72 kg, altura 1,67 m. Lab (20/08/2026) LDL 118" }));
+  await w.read(await w.soap(id, "2026-09-08", { objective: "Lab (20/08/2026) LDL 118" }));
+  const code = await w.codeFor(id);
+  const everywhere = async () => {
+    const sorted = (rows: unknown[][]) => rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const chart = (await w.getPatientMeasurements(id)).measurements.map((item) => [item.kind, item.values.map(({ value }) => Math.round(value * 10) / 10), item.origin, item.reviewState]);
+    const labels = new Map<string, string>(chart.map(([kind]) => [MEASUREMENT_CATALOG[kind as keyof typeof MEASUREMENT_CATALOG].label, kind as string]));
+    const bundle = (await (await w.run(w.routes.fhirObservation.loader, w.get(`/fhir/Observation?patient=${id}`, w.tokens.full))).json()) as any;
+    const fhir = bundle.entry.map(({ resource }: any) => [
+      labels.get(resource.code.text), (resource.component ?? [resource]).map((part: any) => Math.round(part.valueQuantity.value * 10) / 10),
+      resource.extension[0].valueCode, resource.status === "final" ? "verified" : "unverified",
+    ]);
+    const omop = await w.prisma.$queryRaw<any[]>`
+      SELECT split_part(m.measurement_source_value, '.', 1) AS kind, array_agg(round(m.value_as_number, 1)::float8 ORDER BY m.component DESC) AS values, m.origin, m.review_state
+        FROM omop.v_measurement m
+        JOIN soap_ehr_etl.source_key_map k ON k.target_table = 'person' AND k.target_id = m.person_id AND k.source_id = ${String(id)}
+       GROUP BY 1, 3, 4, m.group_ref`;
+    const mcp = (await w.ask(code, {}, "listar_medidas")).data.medidas.map((item: any) => [
+      item.tipo, item.valores.map((value: any) => value.valor), item.origem === "calculado" ? "calculation" : "text-extraction", item.revisao === "verificado" ? "verified" : "unverified",
+    ]);
+    const expected = sorted(chart);
+    assert.deepEqual(sorted(fhir), expected, "FHIR");
+    assert.deepEqual(sorted(omop.map((row) => [row.kind, row.values, row.origin, row.review_state])), expected, "OMOP");
+    assert.deepEqual(sorted(mcp), expected, "MCP");
+    return expected.map((row) => `${row[0]}:${row[3]}`);
+  };
+  await w.publish();
+  assert.deepEqual(await everywhere(), ["blood_pressure:unverified", "body_height:unverified", "body_mass_index:unverified", "body_weight:unverified", "ldl_cholesterol:unverified"]);
+  await w.decide(id, "blood_pressure", "verified");
+  await w.publish();
+  assert.equal((await everywhere())[0], "blood_pressure:verified");
+  await w.decide(id, "body_weight", "rejected");
+  await w.publish();
+  assert.deepEqual(await everywhere(), ["blood_pressure:verified", "body_height:unverified", "ldl_cholesterol:unverified"]);
+});
+
+test("a rejected or corrected measurement leaves the MCP at once, with what depends on it", { skip }, async () => {
+  const w = await world;
+  const { id } = await w.patient("Paciente Retirada");
+  const lab = "Lab (20/08/2026) LDL 118";
+  const first = await w.soap(id, "2026-09-01", { objective: `PA 130x85, peso 72 kg, altura 1,67 m. ${lab}` });
+  const second = await w.soap(id, "2026-09-08", { objective: `FC 80 bpm. ${lab}` });
+  await w.read(first);
+  await w.read(second);
+  await w.publish();
+  const code = await w.codeFor(id);
+  const see = async () => {
+    const { data, text } = await w.ask(code, {}, "listar_medidas");
+    assert.ok(data, text);
+    return { avisos: data.avisos.join(" "), cobertura: data.cobertura, dias: data.medidas.map((item: any) => item.dias_antes_da_nota_mais_recente), tipos: data.medidas.map((item: any) => item.tipo).sort() };
+  };
+  const whole = await see();
+  assert.deepEqual(whole.dias, [0, 7, 7, 7, 7, 19], "newest first");
+  assert.deepEqual([whole.cobertura, whole.tipos], ["completa", ["blood_pressure", "body_height", "body_mass_index", "body_weight", "heart_rate", "ldl_cholesterol"]]);
+
+  await w.decide(id, "body_weight", "verified");
+  assert.equal((await see()).tipos.length, 6, "a verification alone withdraws nothing");
+  await w.decide(id, "body_weight", "rejected");
+  const rejected = await see();
+  assert.deepEqual([rejected.cobertura, rejected.tipos], ["parcial", ["blood_pressure", "body_height", "heart_rate", "ldl_cholesterol"]]);
+  assert.match(rejected.avisos, /retiradas depois da última carga.*: 2\./);
+
+  // the second note holds the pulse and a mere copy of the result: the result stands on the first
+  await w.correct(second.id);
+  const corrected = await see();
+  assert.deepEqual(corrected.tipos, ["blood_pressure", "body_height", "ldl_cholesterol"]);
+  assert.match(corrected.avisos, /ainda não foram lidas em busca de medidas: 1\./);
+
+  // rejecting the copy withdraws the result, although it is the other one that was published
+  const copies = await w.prisma.$queryRaw<Array<{ observation_id: string }>>`
+    SELECT observation_id FROM soap_ehr_etl.measurement_dependency WHERE source_version_id IS NULL
+       AND group_ref IN (SELECT group_ref FROM soap_ehr_etl.measurement_dependency WHERE source_version_id = ${first.id})`;
+  assert.equal(copies.length, 1);
+  const enrichment = await w.prisma.compositionVersion.findFirstOrThrow({ where: { content: { array_contains: [{ uid: { value: copies[0]!.observation_id } }], path: ["content"] } } });
+  await w.prisma.extractionReview.create({
+    data: { compositionVersionId: enrichment.id, decision: "rejected", idempotencyKey: "gate-copy-rejection", observationId: copies[0]!.observation_id, reviewerUserId: w.author.id, revision: 1 },
+  });
+  assert.deepEqual((await see()).tipos, ["blood_pressure", "body_height"]);
+
+  // read again by other rules that no longer find anything: the older version of the enrichment is not loaded
+  const { id: older, sourceMetadata: _metadata, ...row } = await w.prisma.compositionVersion.findFirstOrThrow({
+    where: { followingVersions: { none: {} }, templateId: enrichment.templateId, versionedComposition: { ehr: { patientId: id } }, NOT: { id: enrichment.id } },
+  });
+  await w.prisma.compositionVersion.create({
+    data: { ...row, content: { ...(row.content as object), content: [] }, fhirCompositionId: `${row.fhirCompositionId}-v2`, precedingVersionId: older, versionNumber: 2 },
+  });
+  await w.publish();
+  assert.deepEqual((await see()).tipos, []);
+
+  await w.read(await w.soap(id, "2026-09-20", { objective: "peso 70 kg" }));
+  await w.publish();
+  const reader = new PgClient({ connectionString: process.env.MCP_DATABASE_URL });
+  await reader.connect();
+  const inView = async () => (await reader.query("SELECT 1 FROM mcp.measurement WHERE reference = $1", [code])).rowCount;
+  assert.equal(await inView(), 1);
+  await w.prisma.patient.update({ data: { name: "Outro Nome" }, where: { id } });
+  assert.match((await w.ask(code, {}, "listar_medidas")).text, /cadastro deste paciente mudou/);
+  assert.equal(await inView(), 0, "the view itself withholds it");
+  await reader.end();
 });
 
 test("an expired code, and a load of another policy or too old, serve nothing", { skip }, async () => {
