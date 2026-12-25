@@ -1,8 +1,6 @@
 /** Small pieces shared by the MCP tools. */
 import { z } from "zod";
 
-import { toDateTimeLocalValue } from "../utils";
-
 /** A refusal the agent can act on (wrong arguments); reported as a tool error, not a server failure. */
 export class ToolInputError extends Error {}
 
@@ -16,11 +14,3 @@ export const dateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use AAAA-MM-DD.")
   .refine(isRealDate, "Data inexistente.");
-
-/**
- * A moment as local time in the clinic's zone, `YYYY-MM-DDTHH:mm`. Every tool answers in this
- * form, with the zone name beside it (`fuso`), so "09:00" means 09:00 on the clinic's clock.
- */
-export function localDateTime(value: Date | null, timeZone: string): string | null {
-  return value ? toDateTimeLocalValue(value, timeZone) : null;
-}

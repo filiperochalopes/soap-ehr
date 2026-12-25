@@ -15,4 +15,5 @@ __pycache__
 data
 import/cache
 import/out
+ner
 

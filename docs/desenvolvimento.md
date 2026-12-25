@@ -169,6 +169,9 @@ docker compose -f compose.yml -f compose.dev.yml up --build
 
 - `DATABASE_URL`: V2 runtime connection string used by Prisma Client
 - `OMOP_DATABASE_URL`: ETL connection to the same PostgreSQL database; OMOP uses separate schemas
+- `MCP_DATABASE_URL`: the MCP's own database login ([mcp.md](mcp.md)); empty by default, and then the MCP serves nothing
+- `ENRICHMENT_ENABLED`: `true` reads the measurements of each SOAP note right after it is saved ([enrichment.md](enrichment.md)); default `false`
+- `NER_SERVICE_URL`: address of the internal person-name service (`ner/`), a plain `http(s)` origin on the compose `ner` network; read only by the OMOP ETL, default `http://soap-ehr-ner:8080`
 - `APP_PORT`: host port published for the web app in Docker Compose
 - `APP_URL`: external base URL used in generated docs and examples
 - `DB_PORT`: host port published for PostgreSQL, default `5438`
@@ -192,6 +195,22 @@ Docs app. In local Docker setups where the browser opens this app through
 `http://localhost:<port>` but the Docs API posts webhooks from inside a
 container, set `DOCS_WEBHOOK_BASE_URL` to an address reachable by that container,
 for example `http://host.docker.internal:<port>`.
+
+## Testes
+
+Três camadas, da mais barata à mais cara. Só dados sintéticos; nada toca o banco de desenvolvimento nem o de produção.
+
+| Camada | Comando | O que precisa | O que cobre |
+| --- | --- | --- | --- |
+| Unitária e de contrato | `pnpm test` | nada (sem rede, sem banco) | regras puras, rotas chamadas em processo e o contrato de cada plugin (`*.contract.test.ts`: resumo IPS, calculadora MCP, cliente do MeuExame) com `fetch` substituído por um roteador que responde como o serviço |
+| Integração com banco | `pnpm test:integration` | Docker | os `*.integration.test.ts` contra um PostgreSQL 17 real |
+| E2E no navegador | `pnpm test:e2e` | Docker e Chromium | login → agenda → atender → registro → salvar; falha ao salvar mantém o rascunho; documento pelo Docs com webhook; sessão e cookie |
+
+**Banco de teste.** `compose.ci.yml` define o `soap-ehr-test-db` (PostgreSQL 17, banco `soap_ehr_test`, em memória, só em `127.0.0.1:55440`). `pnpm test:db:up` sobe e aplica as migrations; `pnpm test:db:down` derruba e apaga tudo. `pnpm test:integration` já usa essa URL. Sem `INTEGRATION_DATABASE_URL`, os testes de banco aparecem como ignorados no `pnpm test`, com o motivo.
+
+**E2E.** Na primeira vez, `pnpm exec playwright install chromium`. `pnpm test:e2e` constrói o app, sobe em `127.0.0.1:5198` contra o banco de teste, semeia um médico, um paciente e uma consulta de hoje, roda o Chromium e remove o que criou. Recusa qualquer banco que não seja local e terminado em `_test`. Para iterar sem reconstruir, suba `pnpm start` com as mesmas variáveis de `playwright.config.ts` e rode com `E2E_REUSE_SERVER=1`.
+
+**Plugins.** Os testes de contrato nunca chamam serviço real nem modelo pago: o modelo e a calculadora MCP são simulados em `app/lib/ai/test-harness.ts` (o servidor MCP é o do SDK oficial, pelo transporte Web padrão). O Docs é simulado nos E2E assinando o webhook com a chave de teste.
 
 ## Prisma Usage
 

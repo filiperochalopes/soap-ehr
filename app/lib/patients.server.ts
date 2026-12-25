@@ -93,7 +93,7 @@ function patientNestedWrite(input: PatientInput) {
   };
 }
 
-async function resolveCurrentPatient(patientId: number, db: PatientClient = prisma) {
+export async function resolveCurrentPatient(patientId: number, db: PatientClient = prisma) {
   const visitedIds = new Set<number>();
   let currentPatientId = patientId;
 

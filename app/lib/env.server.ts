@@ -28,6 +28,15 @@ const envSchema = z.object({
         : value,
     z.boolean().default(false),
   ),
+  ENRICHMENT_ENABLED: z.preprocess(
+    (value) =>
+      typeof value === "string"
+        ? value.trim().toLowerCase() === "true"
+        : value,
+    z.boolean().default(false),
+  ),
+  /** The MCP's own login, which sees only the views of omop/schema/mcp-read.sql. Without it the MCP serves nothing. */
+  MCP_DATABASE_URL: optionalString,
   FHIR_TEST_DELETE_ENABLED: z.preprocess(
     (value) =>
       typeof value === "string"

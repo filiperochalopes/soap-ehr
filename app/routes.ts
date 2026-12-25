@@ -7,6 +7,7 @@ export default [
   route("docs", "routes/docs.tsx"),
   route("integrations/docs/webhook", "routes/integrations.docs.webhook.ts"),
   route("mcp", "routes/mcp.ts"),
+  route("api/agent/references", "routes/api.agent.references.ts"),
   route("api/agent/rehydrate", "routes/api.agent.rehydrate.ts"),
   route("api/reminders/appointments", "routes/api.reminders.appointments.ts"),
   route(
@@ -24,7 +25,14 @@ export default [
   route("fhir/DocumentReference", "routes/fhir.DocumentReference.ts"),
   route("fhir/DocumentReference/:id", "routes/fhir.DocumentReference.$id.ts"),
   route("fhir/Encounter/:id", "routes/fhir.Encounter.$id.ts"),
+  route("fhir/Observation", "routes/fhir.Observation.ts"),
   route("fhir/Observation/:id", "routes/fhir.Observation.$id.ts"),
+  route("fhir/Observation/:id/_history/:vid", "routes/fhir.Observation.$id._history.$vid.ts"),
+  route("fhir/Provenance", "routes/fhir.Provenance.ts"),
+  route("fhir/Provenance/:id", "routes/fhir.Provenance.$id.ts"),
+  ...["CodeSystem", "StructureDefinition", "ValueSet"].map((type) =>
+    route(`fhir/${type}/:id`, "routes/fhir.conformance.$id.ts", { id: `fhir-${type}` }),
+  ),
   route("fhir/Condition/:id", "routes/fhir.Condition.$id.ts"),
   route("fhir/ClinicalImpression/:id", "routes/fhir.ClinicalImpression.$id.ts"),
   layout("routes/app.tsx", [
@@ -33,6 +41,7 @@ export default [
     route("patients/search", "routes/app.patients.search.ts"),
     route("patients/:patientId/merge", "routes/app.patients.$patientId.merge.ts"),
     route("patients/:patientId/details", "routes/app.patients.$patientId.details.ts"),
+    route("patients/:patientId/measurements", "routes/app.patients.$patientId.measurements.ts"),
     route("patients/:patientId/soap", "routes/app.patients.$patientId.soap.tsx"),
     route("patients/:patientId/docs", "routes/app.patients.$patientId.docs.ts"),
     route("patients/:patientId/docs/events", "routes/app.patients.$patientId.docs-events.ts"),

@@ -1,10 +1,9 @@
-import type { EhrComposition } from "../../app/lib/ehr/rm";
-import { compositionNarrativeSections } from "../../app/lib/ehr/rm";
-
 export const OMOP_CONCEPT = {
   ehrType: 32817,
   femaleGender: 8532,
   maleGender: 8507,
+  calculatedType: 32882,
+  extractedType: 32858,
   noMatchingConcept: 0,
   outpatientVisit: 9202,
 } as const;
@@ -18,16 +17,6 @@ export function genderConceptId(gender: string) {
     return OMOP_CONCEPT.maleGender;
   }
   return OMOP_CONCEPT.noMatchingConcept;
-}
-
-export function truncateSourceValue(value: string, maxLength: number) {
-  return value.length <= maxLength ? value : value.slice(0, maxLength);
-}
-
-export function compositionNoteText(content: EhrComposition) {
-  return compositionNarrativeSections(content)
-    .map((section) => `## ${section.title}\n\n${section.text}`)
-    .join("\n\n");
 }
 
 export function resolveCanonicalPatientIds(

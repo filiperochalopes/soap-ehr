@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ALL_SECTIONS_ON,
   filterHistory,
+  revealSection,
   soapLetter,
   toggleSection,
   type HistoryNote,
@@ -87,4 +88,19 @@ test("toggling flips one key and leaves the others, without changing the origina
   assert.deepEqual(ALL_SECTIONS_ON, { S: true, O: true, A: true, P: true, narrative: true });
   assert.deepEqual(toggleSection(next, "O"), ALL_SECTIONS_ON);
   assert.equal(toggleSection(ALL_SECTIONS_ON, "narrative").narrative, false);
+});
+
+test("a selected measurement reveals only its own section, in place, and nothing when it is closed", () => {
+  const other = soap("other", [["at0002", "obj 2"]]);
+  const notes = [other, FULL, narrative("n1")];
+  const noObjective = { ...ALL_SECTIONS_ON, O: false, narrative: false };
+  const target = { nodeId: "at0002", noteId: "full" };
+  assert.deepEqual(
+    revealSection(notes, noObjective, target).map((note) => [note.id, note.sections.map((section) => section.text)]),
+    [["full", ["subj", "obj", "aval", "plano"]]],
+  );
+  const allOff = { S: false, O: false, A: false, P: false, narrative: false };
+  assert.deepEqual(revealSection(notes, allOff, target).map((note) => note.sections.map((section) => section.text)), [["obj"]]);
+  assert.deepEqual(revealSection(notes, noObjective, null), filterHistory(notes, noObjective));
+  assert.deepEqual(revealSection(notes, ALL_SECTIONS_ON, target), notes);
 });

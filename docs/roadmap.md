@@ -152,7 +152,7 @@ O modelo será escolhido por benchmark, não por suposição. Levantamento de 12
 
 Correção da versão anterior deste documento: o BERTimbau-large **não** é grande demais para CPU. Quantizado em int8, ficou na mesma faixa de latência e memória do modelo de 17M. A VPS (8 a 16 núcleos x86) precisa ser medida no spike.
 
-**PUCPR (`pucpr/*`) no Hugging Face:** não há modelo de nomes/PII. Há o `biobertpt-clin` (base para fine-tuning clínico) e a série `clinicalnerpt-*` (disorder, chemical, laboratory, quantitative, procedure etc., do SemClinBr), sem licença declarada nos cards. Serve à **v0.4** (enriquecimento), não à anonimização.
+**PUCPR (`pucpr/*`) no Hugging Face:** não há modelo de nomes/PII. Há o `biobertpt-clin` (base para fine-tuning clínico) e a série `clinicalnerpt-*` (disorder, chemical, laboratory, quantitative, procedure etc., do SemClinBr), com licença **CC-BY-NC-4.0** (uso não comercial) declarada nos cards, conferida em 15/12/2026. Serve à **v0.4** (enriquecimento), não à anonimização.
 
 **A essência do `noharm-anony` a replicar** (lida no repositório `noharm-ai/noharm-anony`, commit `a5ad303`, e no `manifest.json` do pacote o1.3):
 
@@ -307,12 +307,12 @@ Os códigos LOINC e as versões de arquétipo devem ser **conferidos no LOINC e 
 
 ### Extração de entidades: candidatos
 
-Levantamento de 12/11/2026 nos cards do Hugging Face e na documentação do HunFlair2. Nenhum foi medido ainda; todos entram como candidatos de uma camada **depois** das regras determinísticas.
+Levantamento de 12/11/2026 nos cards do Hugging Face e na documentação do HunFlair2, revisto em 15/12/2026 para os modelos `pucpr`. Só os `clinicalnerpt-quantitative` e `-laboratory` foram medidos (sondagem sintética pequena); os demais entram como candidatos de uma camada **depois** das regras determinísticas.
 
 | Candidato | O que faz | Licença no card | Uso possível |
 | --- | --- | --- | --- |
-| `pucpr/clinicalnerpt-*` (laboratory, quantitative, disorder, chemical, procedure, finding, sign, therapeutic etc.) | NER clínico pt-BR, um modelo por tipo de entidade (SemClinBr) | não declarada | exames, valores, condições e medicamentos citados no texto |
-| `pucpr-br/tempclin-biobertpt-clin` | NER temporal clínico pt-BR (corpus TempClinBr) | não declarada | datas e expressões de tempo; ajuda a datar o fato e a converter datas absolutas em relativas (D3.4) |
+| `pucpr/clinicalnerpt-*` (laboratory, quantitative, disorder, chemical, procedure, finding, sign, therapeutic etc.) | NER clínico pt-BR, um modelo por tipo de entidade (SemClinBr); marca o trecho, sem tipo da medida, valor, unidade nem código | CC-BY-NC-4.0 (conferida em 15/12/2026) | `quantitative` e `laboratory` medidos em 15/12/2026 ([resultado](spike-pucpr-extraction.md)): **não substituem as regras** de sinais vitais; o `laboratory` só localiza a região de exames |
+| `pucpr-br/tempclin-biobertpt-clin` | NER clínico pt-BR (corpus TempClinBr): Problema, Teste, Tratamento, Ocorrência, Evidência e Departamento | CC-BY-NC-4.0 (o `-all` não declara) | não medido; não é extrator de sinais vitais nem de datas absolutas |
 | `pucpr-br/cardiobertpt` | NER clínico em cardiologia, pt-BR | Apache-2.0 | achados cardiovasculares |
 | `pucpr/biobertpt-clin` | modelo base clínico pt-BR (fill-mask) | não declarada | base para fine-tuning próprio, se necessário |
 | `pucpr-br/Clinical-BR-Mistral-7B-v0.2` | LLM 7B pt-BR para gerar notas clínicas (MED-LLM-BR) | Apache-2.0 | alternativa local a LLM externo na extração assistida (D4.3); pesado para a VPS sem GPU, medir antes |

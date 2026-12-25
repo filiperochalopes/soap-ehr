@@ -10,7 +10,7 @@ export type McpRequestDeps = {
   authenticate: (request: Request) => Promise<{ tokenId: number; user: { id: number } }>;
   audit: (entry: McpAuditEntry) => Promise<void>;
   now?: () => Date;
-} & Pick<McpServerDeps, "agenda" | "lookup" | "records" | "timeZone">;
+} & Pick<McpServerDeps, "history">;
 
 /**
  * POST /mcp: the Streamable HTTP transport of the MCP, stateless (one server per request, JSON
@@ -27,10 +27,7 @@ export async function handleMcpRequest(request: Request, deps: McpRequestDeps): 
   const auth = await deps.authenticate(request);
 
   const server = createMcpServer({
-    agenda: deps.agenda,
-    lookup: deps.lookup,
-    records: deps.records,
-    timeZone: deps.timeZone,
+    history: deps.history,
     audit: (entry) => deps.audit({ ...entry, tokenId: auth.tokenId, userId: auth.user.id }),
     now: deps.now ?? (() => new Date()),
   });

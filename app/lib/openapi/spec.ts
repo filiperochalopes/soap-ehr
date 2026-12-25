@@ -628,6 +628,73 @@ export function buildOpenApiSpec(serverUrl = "http://localhost:3000") {
           },
         },
       },
+      "/fhir/Observation": {
+        get: {
+          summary: "Search the measurements read from a patient's notes",
+          description:
+            "Newest first, verified (`final`) or not (`preliminary`); each says so in `status`, in `note` and in an extension. A `warning` OperationOutcome in the Bundle means some notes were not read.",
+          parameters: [
+            { in: "query", name: "patient", required: true, schema: { type: "string" } },
+            { in: "query", name: "category", schema: { type: "string", enum: ["vital-signs", "laboratory", "exam"] } },
+            { in: "query", name: "code", description: "`code` or `system|code`, comma separated", schema: { type: "string" } },
+            { in: "query", name: "date", description: "Day, month or year with an optional eq, ne, gt, lt, ge or le", schema: { type: "string" } },
+            { in: "query", name: "status", schema: { type: "string", enum: ["final", "preliminary"] } },
+            { in: "query", name: "_count", schema: { type: "integer", minimum: 1, maximum: 100 } },
+            { in: "query", name: "_offset", schema: { type: "integer", minimum: 0 } },
+          ],
+          responses: {
+            "200": { description: "FHIR Observation searchset", content: { "application/fhir+json": { schema: { type: "object" } } } },
+            "400": { description: "Missing patient or a parameter that cannot be honoured" },
+          },
+        },
+      },
+      "/fhir/Observation/{id}": {
+        get: {
+          summary: "Read a measurement (`measurement-*`) or the Objective of a note as text (`soap-observation-*`)",
+          parameters: [{ in: "path", name: "id", required: true, schema: { type: "string" } }],
+          responses: {
+            "200": {
+              description: "FHIR Observation; `entered-in-error` without a value when a verified measurement was rejected later",
+              content: { "application/fhir+json": { schema: { type: "object" } } },
+            },
+            "404": { description: "Never existed" },
+            "410": { description: "The measurement was withdrawn" },
+          },
+        },
+      },
+      "/fhir/Observation/{id}/_history/{vid}": {
+        get: {
+          summary: "Read one version of a measurement",
+          parameters: [
+            { in: "path", name: "id", required: true, schema: { type: "string" } },
+            { in: "path", name: "vid", required: true, schema: { type: "integer", minimum: 1 } },
+          ],
+          responses: {
+            "200": { description: "FHIR Observation", content: { "application/fhir+json": { schema: { type: "object" } } } },
+            "404": { description: "No such version" },
+            "410": { description: "The version in which it was rejected" },
+          },
+        },
+      },
+      "/fhir/Provenance": {
+        get: {
+          summary: "How a measurement was obtained and who decided on it",
+          parameters: [{ in: "query", name: "target", required: true, description: "`Observation/measurement-{id}`", schema: { type: "string" } }],
+          responses: {
+            "200": { description: "FHIR Provenance searchset", content: { "application/fhir+json": { schema: { type: "object" } } } },
+          },
+        },
+      },
+      "/fhir/Provenance/{id}": {
+        get: {
+          summary: "Read one Provenance",
+          parameters: [{ in: "path", name: "id", required: true, schema: { type: "string" } }],
+          responses: {
+            "200": { description: "FHIR Provenance", content: { "application/fhir+json": { schema: { type: "object" } } } },
+            "404": { description: "Not found" },
+          },
+        },
+      },
       "/fhir/DocumentReference": {
         get: {
           summary: "Search clinical attachments",

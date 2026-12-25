@@ -21,6 +21,16 @@ COPY . .
 RUN pnpm prisma generate
 RUN pnpm build
 
+# Nightly OMOP job (scripts/omop-nightly.sh). The app image below has neither tsx nor the app/ sources the ETL imports,
+# so the job gets its own stage; it is only built when this target is requested, never for the app.
+FROM deps AS etl
+WORKDIR /app
+COPY tsconfig.json package.json ./
+COPY app ./app
+COPY scripts ./scripts
+USER node
+ENTRYPOINT ["./node_modules/.bin/tsx", "scripts/omop-etl.ts"]
+
 FROM node:22-alpine AS runner
 ARG PNPM_VERSION
 WORKDIR /app

@@ -30,6 +30,15 @@ export function toNarrativeCompositionFhirId(id: string) {
   return `narrative-note-${id}`;
 }
 
+/** A measurement read from a note; `soap-observation-` is the whole Objective as text. */
+export function toMeasurementFhirId(id: string) {
+  return `measurement-${id}`;
+}
+
+export function parseMeasurementFhirId(id: string) {
+  return parsePrefixedId(id, "measurement-");
+}
+
 export function parseSoapCompositionFhirId(id: string) {
   return parsePrefixedId(id, "soap-note-");
 }

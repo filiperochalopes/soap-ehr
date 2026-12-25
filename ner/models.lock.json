@@ -1,0 +1,53 @@
+{
+  "comment": "Every file the NER service needs, pinned by sha256. fetch_models.py checks them at image build; the container never downloads anything at runtime. To update a model, change url and sha256 here in a reviewed commit and run the parity test (ner/tests/test_parity.py).",
+  "artifacts": [
+    {
+      "name": "bertimbau-large-ner config",
+      "url": "https://huggingface.co/rchuluc/bertimbau-large-ner-total-onnx/resolve/13a3fab37447771d9df1b35dc0c32afcaf25a96a/config.json",
+      "sha256": "48cf305f4a1119bdb3a2617a36276f4bddb4d00a5a1aec6b02502622bcf2b280",
+      "kind": "file",
+      "dest": "bertimbau/config.json",
+      "license": "MIT, rchuluc/bertimbau-large-ner-total-onnx"
+    },
+    {
+      "name": "bertimbau-large-ner tokenizer",
+      "url": "https://huggingface.co/rchuluc/bertimbau-large-ner-total-onnx/resolve/13a3fab37447771d9df1b35dc0c32afcaf25a96a/tokenizer.json",
+      "sha256": "bcc8fe4209dffce14189a4319759f834e84c7df0a0bee8bfc6b576d4e2c6d387",
+      "kind": "file",
+      "dest": "bertimbau/tokenizer.json",
+      "license": "MIT, rchuluc/bertimbau-large-ner-total-onnx"
+    },
+    {
+      "name": "bertimbau-large-ner int8 weights",
+      "url": "https://huggingface.co/rchuluc/bertimbau-large-ner-total-onnx/resolve/13a3fab37447771d9df1b35dc0c32afcaf25a96a/onnx/model_quantized.onnx",
+      "sha256": "2855e7037fadd42461876441e01286898e76025eca9e7e4e9e188894ed2ad4ba",
+      "kind": "file",
+      "dest": "bertimbau/onnx/model_quantized.onnx",
+      "license": "MIT, rchuluc/bertimbau-large-ner-total-onnx"
+    },
+    {
+      "name": "noharm anony o1.3 ONNX package (model and runtime)",
+      "url": "https://noharm.ai/anony/noharm-anony-onnx-o1.3.tar.gz",
+      "sha256": "3a3068e1a9839ce88613a1308d30d0f5de7acf35c63607cf969624d78e23cf97",
+      "kind": "tar.gz",
+      "dest": "noharm",
+      "license": "MIT, noharm-ai/noharm-anony"
+    },
+    {
+      "name": "nltk punkt (sentence splitter data)",
+      "url": "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/tokenizers/punkt.zip",
+      "sha256": "51c3078994aeaf650bfc8e028be4fb42b4a0d177d41c012b6a983979653660ec",
+      "kind": "zip",
+      "dest": "nltk_data/tokenizers",
+      "license": "Apache-2.0, nltk"
+    },
+    {
+      "name": "nltk punkt_tab (sentence splitter data)",
+      "url": "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/tokenizers/punkt_tab.zip",
+      "sha256": "e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106",
+      "kind": "zip",
+      "dest": "nltk_data/tokenizers",
+      "license": "Apache-2.0, nltk"
+    }
+  ]
+}

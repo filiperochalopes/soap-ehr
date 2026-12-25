@@ -40,6 +40,7 @@ import {
   createSoapComposition,
   getPatientClinicalCompositions,
 } from "~/lib/ehr/compositions.server";
+import { scheduleEnrichment } from "~/lib/enrichment/schedule.server";
 import { prisma } from "~/lib/prisma.server";
 import {
   consumePendingDocsWebhookSuggestions,
@@ -1054,8 +1055,8 @@ export async function action({
     } else {
       const input = parseSoapForm(formData, timeZone);
       const patientId = Number(params.patientId);
-      await prisma.$transaction(async (tx) => {
-        await createSoapComposition(
+      const saved = await prisma.$transaction(async (tx) => {
+        const note = await createSoapComposition(
           {
             ...input,
             appointmentId,
@@ -1072,7 +1073,11 @@ export async function action({
           },
           tx,
         );
+        return note;
       });
+      if (saved) {
+        scheduleEnrichment(saved.id); // after the commit: it can neither delay nor undo the save
+      }
     }
 
     throw redirect(
@@ -1290,7 +1295,7 @@ export default function SoapRoute() {
         left={editorPanel}
         right={
           <PluginsPanel
-            history={<HistoryPanel notes={previousNotes} timeZone={timeZone} />}
+            history={<HistoryPanel key={patient.id} notes={previousNotes} patientId={patient.id} timeZone={timeZone} />}
             onClose={() => setPanelOpen(false)}
             onTabChange={setPluginsTab}
             open={panelOpen}

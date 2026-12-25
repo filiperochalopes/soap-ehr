@@ -6,6 +6,7 @@ import { writeAuditLog } from "~/lib/audit.server";
 import { promoteDraftAttachments } from "~/lib/attachments.server";
 import { compositionNarrativeSections, compositionSchema, type EhrComposition } from "~/lib/ehr/rm";
 import { ensureClinicalKnowledge } from "~/lib/ehr/knowledge.server";
+import { NOTE_TEMPLATE_IDS } from "~/lib/ehr/templates/notes";
 import {
   buildNarrativeComposition,
   NARRATIVE_TEMPLATE_ID,
@@ -92,7 +93,7 @@ export type ClinicalCompositionRecord = {
   title: string;
 };
 
-function contentHash(content: EhrComposition) {
+export function contentHash(content: object) {
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 
@@ -106,6 +107,9 @@ function sectionByNodeId(
 export function toClinicalCompositionRecord(
   version: CompositionVersionWithRelations,
 ): ClinicalCompositionRecord {
+  if (!NOTE_TEMPLATE_IDS.includes(version.templateId)) {
+    throw new Error("Not a clinical note."); // an enrichment read as a narrative would be a blank note in the history
+  }
   const content = compositionSchema.parse(version.content);
   const sections = compositionNarrativeSections(content);
   const kind = version.templateId === SOAP_TEMPLATE_ID ? "soap" : "narrative";
@@ -350,6 +354,7 @@ export async function getClinicalCompositions(patientId?: number) {
   const versions = await prisma.compositionVersion.findMany({
     where: {
       followingVersions: { none: {} },
+      templateId: { in: NOTE_TEMPLATE_IDS },
       ...(patientId
         ? { versionedComposition: { ehr: { patientId } } }
         : {}),
@@ -365,16 +370,16 @@ export function getPatientClinicalCompositions(patientId: number) {
 }
 
 export async function getCompositionByVersionId(versionId: string) {
-  const version = await prisma.compositionVersion.findUnique({
-    where: { id: versionId },
+  const version = await prisma.compositionVersion.findFirst({
+    where: { id: versionId, templateId: { in: NOTE_TEMPLATE_IDS } },
     include: compositionInclude,
   });
   return version ? toClinicalCompositionRecord(version) : null;
 }
 
 export async function getCompositionByFhirId(fhirCompositionId: string) {
-  const version = await prisma.compositionVersion.findUnique({
-    where: { fhirCompositionId },
+  const version = await prisma.compositionVersion.findFirst({
+    where: { fhirCompositionId, templateId: { in: NOTE_TEMPLATE_IDS } },
     include: compositionInclude,
   });
   return version ? toClinicalCompositionRecord(version) : null;

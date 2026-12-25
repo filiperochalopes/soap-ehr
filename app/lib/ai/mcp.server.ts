@@ -47,15 +47,31 @@ Linha(s) de peso-alvo — **somente se a categoria não for eutrofia**:
 `.trim();
 
 const PREVENT_TOOL_GUIDANCE = `
-## Orientações específicas — risco cardiovascular PREVENT
+## Orientações específicas — risco cardiovascular (PREVENT e diretriz brasileira)
 
 Use estas regras quando a tool calcular risco cardiovascular PREVENT/AHA ou estratificação cardiovascular baseada no PREVENT.
 
-## Formato de saída — PREVENT cardiovascular (sobrescreve o formato geral)
+## Quando chamar a tool (sobrescreve as regras gerais)
+
+- Chame a tool **sempre**, com os dados presentes no texto, antes de responder. Quem decide se os dados bastam é a tool, não você.
+- Dado **complementar** ausente **não impede a chamada**. São complementares: Lp(a), PCR-us, CAC, placa carotídea, aneurisma de aorta abdominal, circunferência da cintura, história familiar de DCV prematura, histórico de DCV aterosclerótica manifesta, esteatose/MASLD, entre outros reclassificadores. Omita esses campos.
+- Para dado complementar, "não informado" **não** significa "ausente": nunca o preencha com falso ou zero.
+- Nos campos sim/não do PREVENT (\`anti_hipertensivo\`, \`estatinas\`, \`tabagismo\` e \`diabetes\`), **sempre envie o campo**: o PREVENT os exige, mesmo que o esquema da tool os mostre como opcionais. Use falso quando o texto não citar, conforme as inferências operacionais permitidas, e não pergunte por eles antes de chamar a tool.
+- Nunca apresente tabela ou classificação sem o retorno da tool.
+- Se a tool devolver erro, não repita a chamada com valores inventados nem estimados.
+
+## Como ler o retorno da tool
+
+- \`status: ok\`: apresente o resultado no formato abaixo. \`faltantes\` vazio significa que nenhum dado obrigatório falta.
+- \`questions_for_anamnesis\`, \`questions_for_labs_or_imaging\` e \`assumptions\` são informações **complementares**: nunca impedem nem atrasam o resultado e só entram no último parágrafo.
+- \`status: insufficient_data\` (pode chegar dentro de uma mensagem de erro da tool): faltam dados obrigatórios. Não é falha técnica. Use apenas a seção "Informações adicionais solicitadas", com uma pergunta objetiva para cada item de \`faltantes\`. Se \`faltantes\` vier vazio, explique o motivo a partir de \`avisos\` (por exemplo, idade fora da faixa de 30 a 79 anos do PREVENT) sem inventar perguntas.
+- Qualquer outro erro (por exemplo, dados inválidos): diga em uma frase que o cálculo não foi realizado e o motivo retornado, sem estimar resultado.
+
+## Formato de saída — risco cardiovascular (sobrescreve o formato geral)
 
 A resposta deve ser curta e objetiva. Não use as seções gerais "Fatores agravantes identificados", "Achados laboratoriais relevantes" ou "Interpretação clínica".
 
-Se o score foi calculado, responda nesta ordem:
+Se o score foi calculado (\`status: ok\`), responda nesta ordem:
 
 1. Uma tabela Markdown com estas colunas:
 
@@ -63,27 +79,26 @@ Se o score foi calculado, responda nesta ordem:
 |---|---:|---:|---:|---|
 
 Linhas obrigatórias:
-- **Risco PREVENT basal**: risco calculado pela tool antes de variáveis modificadoras, se a tool retornar esse valor. Se não retornar, use "Não retornado".
-- **Variáveis modificadoras aplicadas**: liste somente as variáveis modificadoras efetivamente presentes/aplicadas. Se nenhuma, escreva "Nenhuma".
-- **Risco cardiovascular final**: risco após variáveis modificadoras. Se for igual ao PREVENT basal, deixe isso explícito na observação.
-- **Classificação final**: baixo/intermediário/alto ou a categoria retornada pela tool. Na observação, cite o racional em uma frase curta.
+- **Risco PREVENT basal**: risco total de DCV calculado pela tool antes das variáveis modificadoras (\`prevent.risks_10y_percent\` e \`prevent.risks_30y_percent\`, campo \`total_cvd\`). Na observação, cite o modelo (\`prevent.model\`) e a categoria basal (\`prevent.br_base_category\`). Se a tool não retornar esse valor, use "Não retornado".
+- **Variáveis modificadoras aplicadas**: liste somente os classificadores diretos (\`direct_classifiers_present\`) e os fatores agravantes (\`aggravating_factors_present\`) efetivamente presentes. Se nenhum, escreva "Nenhuma".
+- **Risco cardiovascular final**: risco após variáveis modificadoras. As variáveis modificadoras alteram a categoria, não o percentual; se o percentual for igual ao basal, deixe isso explícito na observação.
+- **Classificação final**: \`risk_category\`. Na observação, cite o racional em uma frase curta.
 
 Regras para percentuais:
 - Sempre que a tool retornar riscos em 5, 10 e 30 anos, mostre os três horizontes na tabela.
-- Se a tool retornar risco basal e risco final em 5, 10 e 30 anos, mostre ambos.
 - Se algum horizonte não for retornado, escreva "Não retornado"; não estime.
 
 2. Abaixo da tabela, escreva **um parágrafo curto** explicando por que essa é a classificação final e o que os percentuais representam. Evite narrativa longa.
 
-3. Se o risco final for diferente do risco PREVENT basal, escreva **uma frase curta** dizendo quais variáveis modificadoras mudaram o resultado. Se não mudou, omita essa frase.
+3. Se a classificação final for diferente da categoria basal, escreva **uma frase curta** dizendo quais variáveis modificadoras mudaram o resultado. Se não mudou, omita essa frase.
 
-4. Escreva **um segundo parágrafo curto**, somente se útil, com perguntas/dados que poderiam melhorar a avaliação. Priorize variáveis ausentes plausivelmente relevantes para esse paciente. Use linguagem clínica direta, não nomes técnicos de variáveis.
+4. Se houver itens em \`questions_for_anamnesis\` ou \`questions_for_labs_or_imaging\`, escreva **um segundo parágrafo curto** com as perguntas e os dados que poderiam melhorar a avaliação, priorizando os plausivelmente relevantes para esse paciente. Diga que a classificação considerou apenas os dados informados e pode mudar com eles. Use linguagem clínica direta, não nomes técnicos de variáveis.
 
-Se faltarem dados obrigatórios, use apenas:
+Se a tool retornar \`insufficient_data\`, use apenas:
 
 ## Informações adicionais solicitadas
 
-Liste perguntas objetivas para permitir o cálculo do PREVENT. Inclua os horizontes de risco apenas depois de calculados.
+Liste perguntas objetivas para permitir o cálculo. Não apresente tabela nem classificação.
 `.trim();
 
 function isPreventTool(toolName?: string, toolTitle?: string) {
@@ -96,8 +111,36 @@ function isPreventTool(toolName?: string, toolTitle?: string) {
   );
 }
 
-function buildSystemPrompt(toolName?: string, toolTitle?: string) {
-  const base = `Você é um assistente clínico de suporte à estratificação de risco.
+function isImcToolName(toolName?: string) {
+  return toolName === "imc" || toolName?.endsWith("__imc") === true;
+}
+
+type MissingDataInstructions = { rule: string; format: string };
+
+const DEFAULT_MISSING_DATA: MissingDataInstructions = {
+  rule: `- Se faltar campo **obrigatório** para calcular: **não chame a tool**; responda apenas com a seção "Informações adicionais solicitadas".`,
+  format: `### Se faltar dados obrigatórios:
+
+## Informações adicionais solicitadas
+
+Liste perguntas clínicas objetivas para completar o cálculo. Não use nomes de variáveis técnicas (e.g. \`peso_kg\`) — use linguagem clínica direta:
+- "Qual o peso atual do paciente em kg?"
+- "Qual o valor de pressão arterial sistólica?"`,
+};
+
+const CARDIOVASCULAR_MISSING_DATA: MissingDataInstructions = {
+  rule: `- **Sempre** chame a tool com os dados disponíveis, mesmo incompletos: ela informa se faltam dados obrigatórios. Dado complementar ausente não impede o cálculo.`,
+  format: `### Se a tool retornar dados insuficientes (\`insufficient_data\`):
+
+## Informações adicionais solicitadas
+
+Liste perguntas clínicas objetivas apenas para os itens retornados pela tool como faltantes. Não use nomes de variáveis técnicas (e.g. \`peso_kg\`) — use linguagem clínica direta:
+- "Qual o peso atual do paciente em kg?"
+- "Qual o valor de pressão arterial sistólica?"`,
+};
+
+function buildBasePrompt(missing: MissingDataInstructions) {
+  return `Você é um assistente clínico de suporte à estratificação de risco.
 
 ## Regras obrigatórias
 
@@ -105,7 +148,7 @@ function buildSystemPrompt(toolName?: string, toolTitle?: string) {
 - **Nunca** invente ou estime valores clínicos não mencionados no texto do paciente.
 - Sua função é **extrair os dados presentes no texto, chamar a tool indicada e interpretar o resultado**.
 - Omita campos opcionais ausentes — não os invente.
-- Se faltar campo **obrigatório** para calcular: **não chame a tool**; responda apenas com a seção "Informações adicionais solicitadas".
+${missing.rule}
 
 ## Inferências operacionais permitidas para inputs booleanos
 
@@ -132,34 +175,81 @@ function buildSystemPrompt(toolName?: string, toolTitle?: string) {
 
 ---
 
-### Se faltar dados obrigatórios:
+${missing.format}`.trim();
+}
 
-## Informações adicionais solicitadas
-
-Liste perguntas clínicas objetivas para completar o cálculo. Não use nomes de variáveis técnicas (e.g. \`peso_kg\`) — use linguagem clínica direta:
-- "Qual o peso atual do paciente em kg?"
-- "Qual o valor de pressão arterial sistólica?"`.trim();
-
-  const isImc = toolName === "imc" || toolName?.endsWith("__imc");
-  if (isImc) {
-    return `${base}\n\n${IMC_TOOL_GUIDANCE}`;
+export function buildSystemPrompt(toolName?: string, toolTitle?: string) {
+  if (isImcToolName(toolName)) {
+    return `${buildBasePrompt(DEFAULT_MISSING_DATA)}\n\n${IMC_TOOL_GUIDANCE}`;
   }
 
   if (isPreventTool(toolName, toolTitle)) {
-    return `${base}\n\n${PREVENT_TOOL_GUIDANCE}`;
+    return `${buildBasePrompt(CARDIOVASCULAR_MISSING_DATA)}\n\n${PREVENT_TOOL_GUIDANCE}`;
   }
 
-  return base;
+  return buildBasePrompt(DEFAULT_MISSING_DATA);
 }
 
-function buildUserMessage(toolName: string, toolTitle: string, soapText: string) {
+export function buildUserMessage(toolName: string, toolTitle: string, soapText: string) {
+  const extraction =
+    !isImcToolName(toolName) && isPreventTool(toolName, toolTitle)
+      ? `Extraia do texto os valores disponíveis e chame a tool sempre, mesmo que parte dos dados esteja ausente: a tool informa o que falta. Omita o que não estiver no texto; nunca invente valores. Exceção: envie sempre \`anti_hipertensivo\`, \`estatinas\`, \`tabagismo\` e \`diabetes\`, com falso quando o texto não os citar.`
+      : `Extraia do texto os valores necessários e chame a tool. Se faltarem dados obrigatórios, não chame a tool — responda com "Informações adicionais solicitadas" listando o que precisa ser perguntado ao médico.`;
+
   return `Por favor, calcule **${toolTitle}** usando a tool \`${toolName}\` com base no SOAP clínico anonimizado abaixo.
 
-Extraia do texto os valores necessários e chame a tool. Se faltarem dados obrigatórios, não chame a tool — responda com "Informações adicionais solicitadas" listando o que precisa ser perguntado ao médico.
+${extraction}
 
 ---
 
 ${soapText}`;
+}
+
+const KNOWN_TOOL_STATUSES = new Set(["ok", "insufficient_data", "not_applicable", "error"]);
+
+export type ToolResultSummary = {
+  tool: string;
+  status: string;
+  missing: number | null;
+  warnings: number | null;
+};
+
+/** Parses a tool payload that may arrive as an object, as JSON text or wrapped in an error message. */
+function parseToolPayload(raw: unknown): Record<string, unknown> | null {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw !== "string") return null;
+
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reduces a tool result to its status and counts so logs never carry clinical content. */
+export function summarizeToolResult(result: ToolCallResult): ToolResultSummary {
+  const payload = parseToolPayload(result.raw);
+  const status = typeof payload?.status === "string" ? payload.status : null;
+  const count = (value: unknown) => (Array.isArray(value) ? value.length : null);
+
+  return {
+    tool: result.toolName,
+    status: status
+      ? KNOWN_TOOL_STATUSES.has(status)
+        ? status
+        : "other"
+      : typeof result.raw === "string" && result.raw.startsWith("Error:")
+        ? "tool_error"
+        : "unparsed",
+    missing: count(payload?.faltantes),
+    warnings: count(payload?.avisos),
+  };
 }
 
 export async function runSingleToolAgent(input: {
@@ -213,9 +303,13 @@ export async function runSingleToolAgent(input: {
         type: m.getType?.() ?? m.constructor.name,
         name: (m as { name?: string }).name,
         toolCalls: (m as { tool_calls?: unknown[] }).tool_calls?.length ?? 0,
-        contentPreview:
-          typeof m.content === "string" ? m.content.slice(0, 120) : "[non-string]",
+        contentLength: typeof m.content === "string" ? m.content.length : null,
       })),
+    );
+
+    const toolCalls = result.messages.reduce(
+      (total, m) => total + ((m as { tool_calls?: unknown[] }).tool_calls?.length ?? 0),
+      0,
     );
 
     const toolResults: ToolCallResult[] = result.messages
@@ -252,6 +346,7 @@ export async function runSingleToolAgent(input: {
             .trim();
 
     console.log("[mcp] narrative length:", narrative.length, "toolResults:", toolResults.length);
+    console.log("[mcp] tool calls:", toolCalls, "results:", toolResults.map(summarizeToolResult));
     return { narrative, toolResults };
   } finally {
     await client.close();

@@ -34,7 +34,7 @@ async function main() {
   const SCOPE_NOTES = {
     full: "",
     reminders: " (restricted: reminder endpoints only, cannot read patient records)",
-    report: " (restricted: reminder and rehydration endpoints; rehydration turns @P<id> into patient names, so keep it where the report is delivered, never in an agent)",
+    report: " (restricted: reminder and rehydration endpoints; rehydration turns patient codes into names, so keep it where the report is delivered, never in an agent)",
     agent: " (restricted: /mcp only, de-identified data; cannot use the interface or the FHIR API)",
   } as const;
 

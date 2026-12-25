@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const dvTextSchema = z.object({
+export const dvTextSchema = z.object({
   _type: z.literal("DV_TEXT"),
   value: z.string().min(1),
 });
@@ -11,6 +11,24 @@ const dvTextSchema = z.object({
 const dvTextValueSchema = dvTextSchema.extend({
   value: z.string(),
 });
+
+/** The data values of a structured measurement. The two note templates above and below only ever hold DV_TEXT. */
+export const dvQuantitySchema = z.object({
+  _type: z.literal("DV_QUANTITY"),
+  magnitude: z.number().finite(),
+  units: z.string().min(1),
+});
+
+/** A percentage: type 2 fixes the denominator at 100, so 97% is numerator 97 and never 0.97. */
+export const dvPercentSchema = z.object({
+  _type: z.literal("DV_PROPORTION"),
+  denominator: z.literal(100),
+  numerator: z.number().min(0).max(100),
+  type: z.literal(2),
+});
+
+export const dvCountSchema = z.object({ _type: z.literal("DV_COUNT"), magnitude: z.number().int().min(0) });
+export const dvDateTimeSchema = z.object({ _type: z.literal("DV_DATE_TIME"), value: z.string().datetime() });
 
 const elementSchema = z.object({
   _type: z.literal("ELEMENT"),

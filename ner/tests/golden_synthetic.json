@@ -1,0 +1,258 @@
+{
+ "comment": "Invented texts. spans are code points from the reference detectors (lab code, arm64 CPU). expect_covered lists names the reference covers: a regression guard, not a quality claim.",
+ "cases": [
+  {
+   "id": "plain",
+   "text": "Veio acompanhada da filha Zoelma Idenor. Nega febre e dispneia. Mantém uso de Losartana 50 mg.",
+   "expect_covered": [
+    "Zoelma Idenor"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      26,
+      39,
+      0.963
+     ]
+    ],
+    "noharm": [
+     [
+      26,
+      39,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "emoji_before_name",
+   "text": "😀😀 Paciente veio com o neto Ubaldir Orisma e relata melhora.",
+   "expect_covered": [
+    "Ubaldir Orisma"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      28,
+      42,
+      0.961
+     ]
+    ],
+    "noharm": [
+     [
+      28,
+      42,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "crlf",
+   "text": "Queixa: tosse seca.\r\nAcompanhante: Idalice Zenobio, irmã.\r\nConduta: manter o tratamento.\r\n",
+   "expect_covered": [
+    "Idalice Zenobio"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      35,
+      50,
+      0.98
+     ]
+    ],
+    "noharm": [
+     [
+      35,
+      50,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "decomposed_accents",
+   "text": "Orientada a vizinha Ubélia sobre os sinais de alarme.",
+   "expect_covered": [
+    "Ubélia"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      20,
+      27,
+      0.758
+     ]
+    ],
+    "noharm": []
+   }
+  },
+  {
+   "id": "long_note_window_boundary",
+   "text": "Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Conversei com a cuidadora Zenilda Osvanir sobre a rotina. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. A vizinha Evanira Ubirai também acompanha. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. Sem alterações ao exame físico. PA 120x80 mmHg. FC 72 bpm. ",
+   "expect_covered": [
+    "Zenilda Osvanir",
+    "Evanira Ubirai"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      852,
+      867,
+      0.987
+     ],
+     [
+      1071,
+      1085,
+      0.982
+     ]
+    ],
+    "noharm": [
+     [
+      852,
+      867,
+      1.0
+     ],
+     [
+      1071,
+      1085,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "professional",
+   "text": "Encaminho ao Dr. Eleutero Jovelina para avaliação cardiológica.",
+   "expect_covered": [
+    "Eleutero Jovelina"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      13,
+      34,
+      0.979
+     ]
+    ],
+    "noharm": [
+     [
+      17,
+      34,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "all_caps",
+   "text": "ACOMPANHANTE: ZULMIRA ORLINDA PRESENTE NA CONSULTA.",
+   "expect_covered": [
+    "ZULMIRA ORLINDA"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      14,
+      29,
+      0.865
+     ]
+    ],
+    "noharm": [
+     [
+      14,
+      29,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "repeated",
+   "text": "Evanira ligou ontem. Hoje Evanira confirmou a consulta com a prima Evanira Ubirai.",
+   "expect_covered": [
+    "Evanira"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      0,
+      7,
+      0.994
+     ],
+     [
+      26,
+      33,
+      0.997
+     ],
+     [
+      67,
+      81,
+      0.988
+     ]
+    ],
+    "noharm": [
+     [
+      0,
+      13,
+      0.993
+     ],
+     [
+      26,
+      33,
+      1.0
+     ],
+     [
+      67,
+      81,
+      1.0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "clinical_terms_no_name",
+   "text": "Doença de Parkinson em fase inicial. Saco de Douglas livre. Reação de Waaler Rose negativa. HAS e DM em acompanhamento.",
+   "expect_covered": [],
+   "spans": {
+    "bertimbau": [],
+    "noharm": []
+   }
+  },
+  {
+   "id": "no_name",
+   "text": "Sem queixas. PA 120x80 mmHg. Manter Losartana 50 mg e Glifage XR 500 mg.",
+   "expect_covered": [],
+   "spans": {
+    "bertimbau": [],
+    "noharm": []
+   }
+  },
+  {
+   "id": "blank",
+   "text": "   \n  ",
+   "expect_covered": [],
+   "spans": {
+    "bertimbau": [],
+    "noharm": []
+   }
+  },
+  {
+   "id": "blank_lines_and_tab",
+   "text": "Orientações:\n\n\tRetorno com Idelvina em 30 dias.\n\n",
+   "expect_covered": [
+    "Idelvina"
+   ],
+   "spans": {
+    "bertimbau": [
+     [
+      27,
+      35,
+      0.818
+     ]
+    ],
+    "noharm": []
+   }
+  }
+ ]
+}

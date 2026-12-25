@@ -1,35 +1,34 @@
 /**
- * Rehydration: turns the `@P<id>` mentions an agent wrote into "Full Name (age)".
+ * Rehydration: turns the codes an agent wrote (`@R...`) into "Full Name (age)".
  *
  * Pure: the patient lookup is injected. It runs where the finished report is delivered, never
  * inside the agent, so the names never reach a model.
  *
- * What counts as a mention: exactly `@P` followed by an id without leading zeros, with no letter,
- * digit or underscore glued before the `@` or after the digits. That keeps `email@P42x` and
- * `@P42abc` untouched. Everything else in the text is copied as it came.
+ * What counts as a mention: exactly a code, with no letter, digit or underscore glued before the `@`
+ * or after the code. Everything else in the text is copied as it came.
  */
 import { agentAge } from "./agent-identity";
+import { AGENT_REFERENCE_PATTERN } from "./agent-reference";
 
 /** Different patients one text may mention. A report has a handful; a big list is an enumeration attempt. */
 export const MAX_DISTINCT_MENTIONS = 100;
-const MAX_PATIENT_ID = 2_147_483_647; // the database's integer limit
 
 export class RehydrateInputError extends Error {}
 
 export type RehydrationPatient = { name: string; birthDate: Date | string | null };
 
-/** Finds the patient a mention points to (a merged cadastro answers as its survivor); null when unknown or inactive. */
-export type RehydrationLookup = (patientId: number) => Promise<RehydrationPatient | null>;
+/** Finds the patient a code points to (a merged cadastro answers as its survivor); null when unknown, expired or inactive. */
+export type RehydrationLookup = (code: string) => Promise<RehydrationPatient | null>;
 
 export type RehydrationResult = {
   texto: string;
   /** Mentions replaced with a name. */
   mencoes: number;
-  /** Ids that did not resolve, each listed once; their mentions stay in the text marked `[não encontrado]`. */
-  nao_encontradas: number[];
+  /** Codes that did not resolve, each listed once; their mentions stay in the text marked `[não encontrado]`. */
+  nao_encontradas: string[];
 };
 
-const MENTION_RE = /(?<![\p{L}\p{N}_])@P([1-9]\d{0,9})(?![\p{L}\p{N}_])/gu;
+const MENTION_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_])${AGENT_REFERENCE_PATTERN}(?![\p{L}\p{N}_])`, "gu");
 
 export async function rehydrateMentions(
   text: string,
@@ -39,32 +38,28 @@ export async function rehydrateMentions(
   const found = [...text.matchAll(MENTION_RE)].map((match) => ({
     start: match.index,
     end: match.index + match[0].length,
-    id: Number(match[1]),
+    code: match[0],
   }));
 
-  const ids = [...new Set(found.map((mention) => mention.id))];
-  if (ids.length > MAX_DISTINCT_MENTIONS) {
+  const codes = [...new Set(found.map((mention) => mention.code))];
+  if (codes.length > MAX_DISTINCT_MENTIONS) {
     throw new RehydrateInputError(`O texto cita mais de ${MAX_DISTINCT_MENTIONS} pacientes diferentes.`);
   }
 
-  const patients = new Map<number, RehydrationPatient | null>(
-    await Promise.all(
-      ids.map(async (id): Promise<[number, RehydrationPatient | null]> => [id, id > MAX_PATIENT_ID ? null : await find(id)]),
-    ),
-  );
+  const patients = new Map(await Promise.all(codes.map(async (code) => [code, await find(code)] as const)));
 
   let output = "";
   let cursor = 0;
   let replaced = 0;
   for (const mention of found) {
-    const patient = patients.get(mention.id) ?? null;
+    const patient = patients.get(mention.code) ?? null;
     output += text.slice(cursor, mention.start);
     if (patient) {
       const age = agentAge(patient.birthDate, options);
       output += age ? `${patient.name} (${age})` : patient.name;
       replaced += 1;
     } else {
-      output += `@P${mention.id} [não encontrado]`;
+      output += `${mention.code} [não encontrado]`;
     }
     cursor = mention.end;
   }
@@ -73,6 +68,6 @@ export async function rehydrateMentions(
   return {
     texto: output,
     mencoes: replaced,
-    nao_encontradas: ids.filter((id) => !patients.get(id)).sort((a, b) => a - b),
+    nao_encontradas: codes.filter((code) => !patients.get(code)).sort(),
   };
 }

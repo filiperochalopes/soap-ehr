@@ -27,8 +27,7 @@ test("the patient details window loads and saves the registration without touchi
   const { loadPatientDetails, savePatientDetails } = await import("~/lib/patient-details.server");
   const created: number[] = [];
   const word = `Zyd${process.pid}`;
-  const user = await prisma.authUser.findFirst({ select: { id: true } });
-  assert.ok(user, "the test database needs at least one user");
+  const user = await prisma.authUser.create({ data: { crm: word, crmUf: "NA", fullName: "Synthetic" } }); // its own: other suites delete theirs
 
   const make = async (data: { active?: boolean; birthDate?: string; name: string; mergedIntoPatientId?: number }) => {
     const row = await prisma.patient.create({
@@ -127,8 +126,7 @@ test("the patient details window creates a patient and merges two records withou
   const { prisma } = await import("~/lib/prisma.server");
   const { createPatientDetails, loadPatientDetails, mergePatientDetails } = await import("~/lib/patient-details.server");
   const word = `Zye${process.pid}`;
-  const user = await prisma.authUser.findFirst({ select: { id: true } });
-  assert.ok(user, "the test database needs at least one user");
+  const user = await prisma.authUser.create({ data: { crm: word, crmUf: "NA", fullName: "Synthetic" } }); // its own: other suites delete theirs
   const created: number[] = [];
   const person = (name: string, birthDate = "1984-03-09") => form([["name", name], ["birthDate", birthDate], ["gender", "female"]]);
 
