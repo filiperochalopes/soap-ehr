@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Códigos das medidas e exames do prontuário</title>
+<style>
+/* Dark shell for decision-step pages. Same palette and layout idea as the quick triage page:
+   one column, sticky header with progress and filter, cards with the buttons first. */
+:root{--bg:#0e1116;--fg:#d8dee9;--mut:#8b95a5;--card:#161b22;--line:#2a313c;--ok:#2ea043;--no:#f85149;--q:#d29922;--neutro:#6e7b8f;--sel:#1f6feb;--field:#10151c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 ui-monospace,Menlo,monospace;margin:0;padding:0 0 80px}
+.topo{position:sticky;top:0;z-index:5;background:var(--bg)}
+.aviso{background:#5a1d1d;color:#ffd9d9;padding:8px 16px;border-bottom:1px solid #8a2c2c}
+header{padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 0 6px}
+button,select,.file{background:var(--card);color:var(--fg);border:1px solid var(--line);padding:4px 10px;font:inherit;cursor:pointer}
+input[type=text],input[type=number],textarea{background:var(--field);color:var(--fg);border:1px solid var(--line);padding:3px 8px;font:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#progress,.note,.help{color:var(--mut)}
+#errors{color:var(--no);margin-top:6px}#errors:empty{display:none}
+.msg{margin-top:6px}.msg:empty{display:none}.msg.ok{color:var(--ok)}.msg.warn{color:var(--q)}.msg.err{color:var(--no)}
+#nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+#nav a{color:var(--fg);text-decoration:none;padding:1px 6px;border-left:3px solid var(--line)}
+#nav a.done{border-left-color:var(--ok);color:var(--mut)}#nav a.sens{border-left-color:var(--q)}
+main{padding:0 16px;max-width:1100px}
+.help{margin:10px 0}.help ul{margin:0;padding-left:18px}
+.card-item{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);margin:10px 0;padding:10px 12px;scroll-margin-top:200px}
+.card-item.cur{border-color:var(--sel)}.card-item.done{border-left-color:var(--sel)}
+.card-item[data-tone=ok]{border-left-color:var(--ok)}.card-item[data-tone=no]{border-left-color:var(--no)}.card-item[data-tone=duvida]{border-left-color:var(--q)}.card-item[data-tone=neutro]{border-left-color:var(--neutro)}
+.ci-head{display:flex;gap:10px;align-items:baseline}.ci-head>div{flex:1}
+.ci-num{color:var(--mut)}.ci-title{font-weight:600}.ci-status{color:var(--mut);font-size:12px;white-space:nowrap}
+.card-item.done .ci-status{color:var(--ok)}
+.decide{margin-top:8px}.q{margin-bottom:6px}
+.choices{display:flex;gap:8px;flex-wrap:wrap}
+button.choice{background:var(--field);padding:4px 10px;text-align:left;max-width:100%}
+button.choice[aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:#fff}
+button.choice small{display:block;color:var(--mut);font-size:12px}button.choice[aria-pressed=true] small{color:#dbe7ff}
+button.choice.tone-ok[aria-pressed=true]{background:var(--ok);border-color:var(--ok)}button.choice.tone-no[aria-pressed=true]{background:var(--no);border-color:var(--no)}
+button.choice.tone-duvida[aria-pressed=true]{background:var(--q);border-color:var(--q);color:#000}button.choice.tone-duvida[aria-pressed=true] small,button.choice.tone-duvida[aria-pressed=true] kbd{color:#000;border-color:#000}
+button.choice.tone-neutro[aria-pressed=true]{background:var(--neutro);border-color:var(--neutro)}
+kbd{border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-right:6px;font:inherit;font-size:12px;color:var(--mut)}
+button.choice[aria-pressed=true] kbd{color:#fff;border-color:#fff}
+.edit-box,.note-box{margin-top:8px}.edit-box textarea,.note-box input{width:100%}
+.numbers,.checks{display:flex;flex-direction:column;gap:6px}.numbers input{width:120px}
+.sec{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.sec p{margin:4px 0}
+.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ul.tight{margin:4px 0;padding-left:18px}
+.ctx{white-space:pre-wrap;word-break:break-word;margin:4px 0}mark{background:#1d3b5e;color:#fff;border-bottom:2px solid var(--sel);padding:0 2px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;margin:6px 0}td,th{border:1px solid var(--line);padding:3px 10px;text-align:left;vertical-align:top}
+details summary{cursor:pointer;color:var(--mut)}pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;color:var(--fg)}
+dl{margin:6px 0}dt{color:var(--fg)}dd{margin:0 0 4px 16px}
+</style></head><body>
+<div class="topo">
+<div class="aviso" id="aviso" hidden></div>
+<header>
+<h1 id="title"></h1>
+<div class="bar"><span id="progress" aria-live="polite"></span>
+<label>mostrar <select id="filter"><option value="pend" selected>só pendentes</option><option value="todos">todos</option></select></label>
+<label>revisor <input type="text" id="reviewer" maxlength="100" size="14"></label>
+<button id="btn-export">Exportar decisões (JSON)</button>
+<label class="file">Importar decisões<input type="file" id="file-import" accept="application/json,.json" hidden></label>
+<button id="btn-clear">Limpar tudo</button></div>
+<div id="errors" role="alert"></div>
+<div class="msg" id="msg" role="status"></div>
+</header>
+</div>
+<main>
+<div class="help" id="intro"></div>
+<div class="help">Atalhos: 1-9 escolhe a opção do item em destaque (repetir desfaz) · J/K ou setas navegam · Esc sai do campo.</div>
+<details class="help"><summary id="nav-summary">Índice</summary><nav id="nav"></nav></details>
+<details class="help" id="glossary" hidden><summary>Glossário</summary><dl id="glossary-list"></dl></details>
+<div id="cards"></div>
+<p class="help" id="empty" hidden>Nada pendente. Use o filtro "todos" para rever e depois exporte.</p>
+<details class="help"><summary>Sobre esta página</summary><pre id="about"></pre></details>
+</main>
+<script id="data" type="application/json">{"allowed": ["pendente", "aprovar", "alternativa_1", "alternativa_2", "nao_enviar", "outro"], "artifact_id": "soap-ehr-codigos-medidas-v1", "boundary": "Só códigos públicos e exemplos inventados. Nenhum dado de paciente.", "cards": [{"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:blood_glucose"}, "options": [{"hint": "LOINC 2345-7 (proposta)", "label": "Glicose no sangue, sem dizer se foi em jejum", "tone": "ok", "value": "aprovar"}, {"hint": "1558-6 em todos os casos", "label": "Sempre glicose de jejum", "tone": "neutro", "value": "alternativa_1"}, {"hint": "1558-6 quando estiver escrito; 2345-7 no resto. Exige mudar o leitor", "label": "Jejum só quando a nota disser", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:blood_glucose"}, "id": "blood_glucose", "nav": "Glicose", "num": 1, "sections": [{"items": ["Hoje as duas formas acima viram o mesmo exame, e a palavra \"jejum\" se perde.", "Dizer sempre \"jejum\" pode estar errado; não dizer nunca joga fora uma informação que às vezes está na nota."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Glicose 98", "98 mg/dL"], ["Lab (20/11/2026) Glicemia de jejum 98", "98 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2345-7", "Glucose [Mass/volume] in Serum or Plasma"], ["Sempre glicose de jejum", "LOINC 1558-6", "Fasting glucose [Mass/volume] in Serum or Plasma"], ["Jejum só quando a nota disser", "LOINC 1558-6", "Fasting glucose [Mass/volume] in Serum or Plasma"]]}}], "title": "Glicose"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:body_temperature"}, "options": [{"hint": "LOINC 8310-5 (proposta)", "label": "Temperatura corporal, sem dizer onde foi medida", "tone": "ok", "value": "aprovar"}, {"hint": "8328-7 em todos os casos", "label": "Sempre axilar", "tone": "neutro", "value": "alternativa_1"}, {"hint": "8328-7 com \"Tax\" ou \"axilar\"; 8310-5 no resto. Exige mudar o leitor", "label": "Axilar só quando a nota disser", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:body_temperature"}, "id": "body_temperature", "nav": "Temperatura corporal", "num": 2, "sections": [{"items": ["\"Tax\" quer dizer temperatura axilar, mas hoje o app guarda só o número. O local se perde."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Tax 36,5", "36,5 °C"], ["Temperatura 36,6 ºC", "36,6 °C"]]}}, {"label": "Unidade", "paras": ["Sai em °C."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 8310-5", "Body temperature"], ["Sempre axilar", "LOINC 8328-7", "Axillary temperature"], ["Axilar só quando a nota disser", "LOINC 8328-7", "Axillary temperature"]]}}], "title": "Temperatura corporal"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:waist_circumference"}, "options": [{"hint": "SNOMED 276361009 (proposta)", "label": "Circunferência da cintura, sem dizer o ponto exato", "tone": "ok", "value": "aprovar"}, {"hint": "8280-0, com fita métrica", "label": "Cintura na altura do umbigo", "tone": "neutro", "value": "alternativa_1"}, {"hint": "SNOMED 1162535003", "label": "Ponto médio entre a última costela e a crista ilíaca", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:waist_circumference"}, "id": "waist_circumference", "nav": "Circunferência da cintura", "num": 3, "sections": [{"items": ["\"CC\" com \"cm\" é lido como cintura. Se para você \"CC\" for outra medida, escolha \"Outra resposta\".", "Se você mede sempre no mesmo ponto, um código que diz o ponto é mais preciso."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["CC 89 cm", "89 cm"], ["Circunferência da cintura 92", "92 cm"]]}}, {"label": "Unidade", "paras": ["Sai em cm."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "SNOMED 276361009", "Waist circumference"], ["Cintura na altura do umbigo", "LOINC 8280-0", "Waist Circumference at umbilicus by Tape measure"], ["Ponto médio entre a última costela e a crista ilíaca", "SNOMED 1162535003", "Waist circumference at midpoint between lowest rib and iliac crest"]]}}], "title": "Circunferência da cintura"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:abdominal_circumference"}, "options": [{"hint": "SNOMED 396552003 (proposta)", "label": "Circunferência abdominal, separada da cintura", "tone": "ok", "value": "aprovar"}, {"hint": "8280-0, com fita métrica", "label": "Medida na altura do umbigo", "tone": "neutro", "value": "alternativa_1"}, {"hint": "junta as duas numa série só. Exige mudar o app", "label": "É a mesma medida que a cintura", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:abdominal_circumference"}, "id": "abdominal_circumference", "nav": "Circunferência abdominal", "num": 4, "sections": [{"items": ["\"CA\" com \"cm\" é lido como circunferência abdominal, num gráfico separado do da cintura.", "Como você usa as duas siglas: são pontos diferentes do corpo ou a mesma medida?"], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["CA 97 cm", "97 cm"], ["Circunferência abdominal 104", "104 cm"]]}}, {"label": "Unidade", "paras": ["Sai em cm."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "SNOMED 396552003", "Abdominal circumference"], ["Medida na altura do umbigo", "LOINC 8280-0", "Waist Circumference at umbilicus by Tape measure"], ["É a mesma medida que a cintura", "SNOMED 276361009", "Waist circumference"]]}}], "title": "Circunferência abdominal"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:hematocrit"}, "options": [{"hint": "SNOMED 28317006 (proposta)", "label": "Hematócrito, sem dizer o método", "tone": "ok", "value": "aprovar"}, {"hint": "4544-3; afirma um método que a nota não diz", "label": "Por contagem automatizada", "tone": "neutro", "value": "alternativa_1"}, {"hint": "20570-8; afirma um método que a nota não diz", "label": "Calculado", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:hematocrit"}, "id": "hematocrit", "nav": "Hematócrito", "num": 5, "sections": [{"items": ["No LOINC, todos os códigos de hematócrito no sangue encontrados dizem o método. Por isso propus o SNOMED, que não diz.", "O custo: sistemas que só entendem LOINC não reconhecem este exame."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Ht 41,2", "41,2 %"]]}}, {"label": "Unidade", "paras": ["Sai em %."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "SNOMED 28317006", "Hematocrit determination"], ["Por contagem automatizada", "LOINC 4544-3", "Hematocrit [Volume Fraction] of Blood by Automated count"], ["Calculado", "LOINC 20570-8", "Hematocrit [Volume Fraction] of Blood by calculation"]]}}], "title": "Hematócrito"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:vitamin_d"}, "options": [{"hint": "LOINC 62292-8 (proposta)", "label": "25-hidroxivitamina D total (D2 mais D3)", "tone": "ok", "value": "aprovar"}, {"hint": "1989-3", "label": "Só a D3", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:vitamin_d"}, "id": "vitamin_d", "nav": "Vitamina D (25-OH)", "num": 6, "sections": [{"items": ["\"Vitamina D\", \"25-OH D\" e \"D3\" viram o mesmo exame.", "O laudo pode trazer o total ou só a D3, e a nota nem sempre diz qual."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Vitamina D 28", "28 ng/mL"], ["Lab (20/11/2026) 25-OH vitamina D3 28", "28 ng/mL"]]}}, {"label": "Unidade", "paras": ["Sai em ng/mL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 62292-8", "25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Mass/volume] in Serum or Plasma"], ["Só a D3", "LOINC 1989-3", "25-hydroxyvitamin D3 [Mass/volume] in Serum or Plasma"]]}}], "title": "Vitamina D (25-OH)"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:ldl_cholesterol"}, "options": [{"hint": "LOINC 2089-1 (proposta)", "label": "Colesterol LDL, sem dizer se foi calculado ou medido", "tone": "ok", "value": "aprovar"}, {"hint": "13457-7", "label": "LDL calculado", "tone": "neutro", "value": "alternativa_1"}, {"hint": "18262-6", "label": "LDL medido direto", "tone": "neutro", "value": "alternativa_2"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:ldl_cholesterol"}, "id": "ldl_cholesterol", "nav": "Colesterol LDL", "num": 7, "sections": [{"items": ["Parte dos laboratórios calcula o LDL e parte mede. A nota não informa."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) LDL 118", "118 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2089-1", "Cholesterol in LDL [Mass/volume] in Serum or Plasma"], ["LDL calculado", "LOINC 13457-7", "Cholesterol in LDL [Mass/volume] in Serum or Plasma by calculation"], ["LDL medido direto", "LOINC 18262-6", "Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay"]]}}], "title": "Colesterol LDL"}, {"badge": "precisa do seu julgamento", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:capillary_glucose"}, "options": [{"hint": "LOINC 32016-8 (proposta)", "label": "Glicose no sangue capilar, sem dizer o aparelho", "tone": "ok", "value": "aprovar"}, {"hint": "41653-7", "label": "Capilar medida com glicosímetro", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:capillary_glucose"}, "id": "capillary_glucose", "nav": "Glicemia capilar", "num": 8, "sections": [{"items": ["HGT e dextro são feitos com glicosímetro, então o código alternativo pode ser o mais exato.", "As palavras \"jejum\" e \"pós-prandial\" são aceitas, mas não ficam guardadas em nenhuma das opções."], "label": "Por que pede julgamento"}, {"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["HGT 110", "110 mg/dL"], ["Glicemia capilar em jejum 98", "98 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 32016-8", "Glucose [Mass/volume] in Capillary blood"], ["Capilar medida com glicosímetro", "LOINC 41653-7", "Glucose [Mass/volume] in Capillary blood by Glucometer"]]}}], "title": "Glicemia capilar"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:blood_pressure"}, "options": [{"hint": "LOINC 85354-9 (proposta)", "label": "Pressão arterial: um registro com sistólica e diastólica", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:blood_pressure"}, "id": "blood_pressure", "nav": "Pressão arterial", "num": 9, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["PA 130x85", "130 / 85 mmHg"], ["PA 13x8", "130 / 80 mmHg"]]}}, {"label": "Unidade", "paras": ["Sai em mmHg. Braço e posição, quando escritos, não ficam guardados."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 85354-9", "Blood pressure panel with all children optional"], ["Sistólica", "LOINC 8480-6", "Systolic blood pressure"], ["Diastólica", "LOINC 8462-4", "Diastolic blood pressure"]]}}], "title": "Pressão arterial"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:body_weight"}, "options": [{"hint": "LOINC 29463-7 (proposta)", "label": "Peso corporal", "tone": "ok", "value": "aprovar"}, {"hint": "3141-9; afirma que foi aferido", "label": "Peso medido", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:body_weight"}, "id": "body_weight", "nav": "Peso", "num": 10, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Peso 72,5 kg", "72,5 kg"]]}}, {"label": "Unidade", "paras": ["Sai em kg."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 29463-7", "Body weight"], ["Peso medido", "LOINC 3141-9", "Body weight Measured"]]}}], "title": "Peso"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:body_height"}, "options": [{"hint": "LOINC 8302-2 (proposta)", "label": "Altura", "tone": "ok", "value": "aprovar"}, {"hint": "3137-7; afirma que foi aferida", "label": "Altura medida", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:body_height"}, "id": "body_height", "nav": "Altura", "num": 11, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Altura 1,67 m", "167 cm"]]}}, {"label": "Unidade", "paras": ["Sai em cm."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 8302-2", "Body height"], ["Altura medida", "LOINC 3137-7", "Body height Measured"]]}}], "title": "Altura"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:body_mass_index"}, "options": [{"hint": "LOINC 39156-5 (proposta)", "label": "Índice de massa corporal", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:body_mass_index"}, "id": "body_mass_index", "nav": "Índice de massa corporal", "num": 12, "sections": [{"label": "Unidade", "paras": ["Sai em kg/m². O app calcula com o peso e a altura da mesma nota. Um IMC escrito na nota não é lido."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 39156-5", "Body mass index (BMI) [Ratio]"]]}}], "title": "Índice de massa corporal"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:heart_rate"}, "options": [{"hint": "LOINC 8867-4 (proposta)", "label": "Frequência cardíaca", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:heart_rate"}, "id": "heart_rate", "nav": "Frequência cardíaca", "num": 13, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["FC 78 bpm", "78 por minuto"]]}}, {"label": "Unidade", "paras": ["Sai em por minuto."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 8867-4", "Heart rate"]]}}], "title": "Frequência cardíaca"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:respiratory_rate"}, "options": [{"hint": "LOINC 9279-1 (proposta)", "label": "Frequência respiratória", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:respiratory_rate"}, "id": "respiratory_rate", "nav": "Frequência respiratória", "num": 14, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["FR 16 irpm", "16 por minuto"]]}}, {"label": "Unidade", "paras": ["Sai em por minuto. \"FR 18\" sem unidade não é lido, porque pode ser fator reumatoide."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 9279-1", "Respiratory rate"]]}}], "title": "Frequência respiratória"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:oxygen_saturation"}, "options": [{"hint": "LOINC 59408-5 (proposta)", "label": "Saturação de oxigênio por oximetria de pulso", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:oxygen_saturation"}, "id": "oxygen_saturation", "nav": "Saturação periférica de oxigênio", "num": 15, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["SpO2 97%", "97 %"]]}}, {"label": "Unidade", "paras": ["Sai em %. No FHIR vai junto o código genérico 2708-6, exigido pelo padrão."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 59408-5", "Oxygen saturation in Arterial blood by Pulse oximetry"]]}}], "title": "Saturação periférica de oxigênio"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:hba1c"}, "options": [{"hint": "LOINC 4548-4 (proposta)", "label": "Hemoglobina glicada (A1c), em porcentagem", "tone": "ok", "value": "aprovar"}, {"hint": "17856-6; afirma o método", "label": "Hemoglobina glicada por HPLC", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:hba1c"}, "id": "hba1c", "nav": "Hemoglobina glicada", "num": 16, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) HbA1c 6,1%", "6,1 %"]]}}, {"label": "Unidade", "paras": ["Sai em %."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 4548-4", "Hemoglobin A1c/Hemoglobin.total in Blood"], ["Hemoglobina glicada por HPLC", "LOINC 17856-6", "Hemoglobin A1c/Hemoglobin.total in Blood by HPLC"]]}}], "title": "Hemoglobina glicada"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:total_cholesterol"}, "options": [{"hint": "LOINC 2093-3 (proposta)", "label": "Colesterol total", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:total_cholesterol"}, "id": "total_cholesterol", "nav": "Colesterol total", "num": 17, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) CT 187", "187 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2093-3", "Cholesterol [Mass/volume] in Serum or Plasma"]]}}], "title": "Colesterol total"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:hdl_cholesterol"}, "options": [{"hint": "LOINC 2085-9 (proposta)", "label": "Colesterol HDL", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:hdl_cholesterol"}, "id": "hdl_cholesterol", "nav": "Colesterol HDL", "num": 18, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) HDL 52", "52 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2085-9", "Cholesterol in HDL [Mass/volume] in Serum or Plasma"]]}}], "title": "Colesterol HDL"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:triglycerides"}, "options": [{"hint": "LOINC 2571-8 (proposta)", "label": "Triglicerídeos", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:triglycerides"}, "id": "triglycerides", "nav": "Triglicerídeos", "num": 19, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) TG 143", "143 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2571-8", "Triglyceride [Mass/volume] in Serum or Plasma"]]}}], "title": "Triglicerídeos"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:creatinine"}, "options": [{"hint": "LOINC 2160-0 (proposta)", "label": "Creatinina no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:creatinine"}, "id": "creatinine", "nav": "Creatinina", "num": 20, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Cr 0,92", "0,92 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2160-0", "Creatinine [Mass/volume] in Serum or Plasma"]]}}], "title": "Creatinina"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:urea"}, "options": [{"hint": "LOINC 3091-6 (proposta)", "label": "Ureia no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:urea"}, "id": "urea", "nav": "Ureia", "num": 21, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Ureia 34", "34 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL. É a ureia, não o nitrogênio ureico (BUN), que é outro exame com valores bem menores."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 3091-6", "Urea [Mass/volume] in Serum or Plasma"]]}}], "title": "Ureia"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:sodium"}, "options": [{"hint": "LOINC 2951-2 (proposta)", "label": "Sódio no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:sodium"}, "id": "sodium", "nav": "Sódio", "num": 22, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Na 139", "139 mEq/L"]]}}, {"label": "Unidade", "paras": ["Sai em mEq/L. Para o sódio, mEq/L e mmol/L têm o mesmo valor."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2951-2", "Sodium [Moles/volume] in Serum or Plasma"]]}}], "title": "Sódio"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:potassium"}, "options": [{"hint": "LOINC 2823-3 (proposta)", "label": "Potássio no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:potassium"}, "id": "potassium", "nav": "Potássio", "num": 23, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) K 4,3", "4,3 mEq/L"]]}}, {"label": "Unidade", "paras": ["Sai em mEq/L. Para o potássio, mEq/L e mmol/L têm o mesmo valor."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2823-3", "Potassium [Moles/volume] in Serum or Plasma"]]}}], "title": "Potássio"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:uric_acid"}, "options": [{"hint": "LOINC 3084-1 (proposta)", "label": "Ácido úrico no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:uric_acid"}, "id": "uric_acid", "nav": "Ácido úrico", "num": 24, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Ácido úrico 5,4", "5,4 mg/dL"]]}}, {"label": "Unidade", "paras": ["Sai em mg/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 3084-1", "Urate [Mass/volume] in Serum or Plasma"]]}}], "title": "Ácido úrico"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:ast"}, "options": [{"hint": "LOINC 1920-8 (proposta)", "label": "TGO (AST)", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:ast"}, "id": "ast", "nav": "TGO (AST)", "num": 25, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) TGO 23", "23 U/L"]]}}, {"label": "Unidade", "paras": ["Sai em U/L."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 1920-8", "Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma"]]}}], "title": "TGO (AST)"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:alt"}, "options": [{"hint": "LOINC 1742-6 (proposta)", "label": "TGP (ALT)", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:alt"}, "id": "alt", "nav": "TGP (ALT)", "num": 26, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) TGP 27", "27 U/L"]]}}, {"label": "Unidade", "paras": ["Sai em U/L."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 1742-6", "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"]]}}], "title": "TGP (ALT)"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:ggt"}, "options": [{"hint": "LOINC 2324-2 (proposta)", "label": "Gama-GT", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:ggt"}, "id": "ggt", "nav": "Gama-GT", "num": 27, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) GGT 31", "31 U/L"]]}}, {"label": "Unidade", "paras": ["Sai em U/L."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2324-2", "Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma"]]}}], "title": "Gama-GT"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:tsh"}, "options": [{"hint": "LOINC 3016-3 (proposta)", "label": "TSH", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:tsh"}, "id": "tsh", "nav": "TSH", "num": 28, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) TSH 2,14", "2,14 mUI/L"]]}}, {"label": "Unidade", "paras": ["Sai em mUI/L. mUI/L e µUI/mL têm o mesmo valor."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 3016-3", "Thyrotropin [Units/volume] in Serum or Plasma"]]}}], "title": "TSH"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:free_t4"}, "options": [{"hint": "LOINC 3024-7 (proposta)", "label": "T4 livre", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:free_t4"}, "id": "free_t4", "nav": "T4 livre", "num": 29, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) T4 livre 1,12", "1,12 ng/dL"]]}}, {"label": "Unidade", "paras": ["Sai em ng/dL. Em outra unidade, como pmol/L, o resultado não é lido."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 3024-7", "Thyroxine (T4) free [Mass/volume] in Serum or Plasma"]]}}], "title": "T4 livre"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:hemoglobin"}, "options": [{"hint": "LOINC 718-7 (proposta)", "label": "Hemoglobina no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:hemoglobin"}, "id": "hemoglobin", "nav": "Hemoglobina", "num": 30, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Hb 13,6", "13,6 g/dL"]]}}, {"label": "Unidade", "paras": ["Sai em g/dL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 718-7", "Hemoglobin [Mass/volume] in Blood"]]}}], "title": "Hemoglobina"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:mcv"}, "options": [{"hint": "LOINC 30428-7 (proposta)", "label": "Volume corpuscular médio", "tone": "ok", "value": "aprovar"}, {"hint": "787-2; afirma o método", "label": "VCM por contagem automatizada", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:mcv"}, "id": "mcv", "nav": "VCM", "num": 31, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) VCM 88", "88 fL"]]}}, {"label": "Unidade", "paras": ["Sai em fL. O código proposto não afirma o método. O alternativo diz \"contagem automatizada\", que a nota não informa."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 30428-7", "MCV [Entitic mean volume] in Red Blood Cells"], ["VCM por contagem automatizada", "LOINC 787-2", "MCV [Entitic mean volume] in Red Blood Cells by Automated count"]]}}], "title": "VCM"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:leukocytes"}, "options": [{"hint": "LOINC 26464-8 (proposta)", "label": "Leucócitos no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "6690-2; afirma o método", "label": "Leucócitos por contagem automatizada", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:leukocytes"}, "id": "leukocytes", "nav": "Leucócitos", "num": 32, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Leuco 6430", "6,43 mil/µL"]]}}, {"label": "Unidade", "paras": ["Sai em mil/µL. O código proposto não afirma o método. O alternativo diz \"contagem automatizada\", que a nota não informa."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 26464-8", "Leukocytes [#/volume] in Blood"], ["Leucócitos por contagem automatizada", "LOINC 6690-2", "Leukocytes [#/volume] in Blood by Automated count"]]}}], "title": "Leucócitos"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:platelets"}, "options": [{"hint": "LOINC 26515-7 (proposta)", "label": "Plaquetas no sangue", "tone": "ok", "value": "aprovar"}, {"hint": "777-3; afirma o método", "label": "Plaquetas por contagem automatizada", "tone": "neutro", "value": "alternativa_1"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:platelets"}, "id": "platelets", "nav": "Plaquetas", "num": 33, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Plaquetas 241", "241 mil/µL"]]}}, {"label": "Unidade", "paras": ["Sai em mil/µL. O código proposto não afirma o método. O alternativo diz \"contagem automatizada\", que a nota não informa."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 26515-7", "Platelets [#/volume] in Blood"], ["Plaquetas por contagem automatizada", "LOINC 777-3", "Platelets [#/volume] in Blood by Automated count"]]}}], "title": "Plaquetas"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:ferritin"}, "options": [{"hint": "LOINC 2276-4 (proposta)", "label": "Ferritina", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:ferritin"}, "id": "ferritin", "nav": "Ferritina", "num": 34, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) Ferritina 86", "86 ng/mL"]]}}, {"label": "Unidade", "paras": ["Sai em ng/mL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2276-4", "Ferritin [Mass/volume] in Serum or Plasma"]]}}], "title": "Ferritina"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:vitamin_b12"}, "options": [{"hint": "LOINC 2132-9 (proposta)", "label": "Vitamina B12", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:vitamin_b12"}, "id": "vitamin_b12", "nav": "Vitamina B12", "num": 35, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) B12 412", "412 pg/mL"]]}}, {"label": "Unidade", "paras": ["Sai em pg/mL."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2132-9", "Cobalamin (Vitamin B12) [Mass/volume] in Serum or Plasma"]]}}], "title": "Vitamina B12"}, {"badge": "conferência rápida", "control": {"kind": "choice", "note": {"label": "Anotação (obrigatória em \"Outra resposta\")", "required_when": "outro", "store": "row:psa_total"}, "options": [{"hint": "LOINC 2857-1 (proposta)", "label": "PSA total", "tone": "ok", "value": "aprovar"}, {"hint": "fica só no gráfico do prontuário", "label": "Não enviar", "tone": "no", "value": "nao_enviar"}, {"hint": "escreva na anotação", "label": "Outra resposta", "tone": "duvida", "value": "outro"}], "question": "o que este valor representa quando sai do prontuário?", "store": "row:psa_total"}, "id": "psa_total", "nav": "PSA total", "num": 36, "sections": [{"label": "Exemplos inventados", "table": {"headers": ["Escrito na nota", "Como o app lê"], "rows": [["Lab (20/11/2026) PSA 1,3", "1,3 ng/mL"]]}}, {"label": "Unidade", "paras": ["Sai em ng/mL. \"PSA\" sozinho é lido como total. PSA livre não é lido."]}, {"label": "Códigos (nome oficial em inglês)", "table": {"headers": ["Opção", "Código", "Nome oficial"], "rows": [["Proposto", "LOINC 2857-1", "Prostate specific Ag [Mass/volume] in Serum or Plasma"]]}}], "title": "PSA total"}], "check_ids": [], "enums": {}, "extra_default": {}, "fingerprints": {"app/lib/enrichment/catalog.ts": "ebfb7eba89abc9d8789f6ae3ead9141c79d4119a598ea91031f434dcf4e2b213", "app/lib/enrichment/labs.ts": "6e16603ed74c12d0f1236353fccc6beb1f15b6764694830d8c15052225715087", "app/lib/enrichment/terminology.ts": "276b12db5c13cb3b8a7c9852f8e9e53839c7f0e5099b43defb4046cfa71f901c", "app/lib/enrichment/vitals.ts": "abf8baf71724ec8d065f257f01ee385973e195427a9ba9768f521ae7105a1430"}, "glossary": [["LOINC", "catálogo internacional de códigos para exames e medidas; é o mais usado para trocar resultados"], ["SNOMED", "vocabulário clínico internacional; usado aqui quando o LOINC afirma algo que a nota não diz"], ["Quando sai do prontuário", "ao ser lido por outro sistema (FHIR), pela base de pesquisa sem identificação (OMOP) ou pelo agente (MCP)"], ["Método", "como o laboratório fez o exame, por exemplo contagem automatizada ou cálculo"]], "intro": ["Os 8 primeiros itens pedem seu julgamento. Os outros 28 são conferência rápida: a tecla 1 aprova.", "Preencha \"revisor\" e, no fim, clique em Exportar e me envie o arquivo. Pode parar no meio e exportar assim mesmo.", "Nada muda no prontuário por esta página, e o gráfico continua igual. O rascunho fica só neste navegador."], "options": [], "rows": [{"id": "blood_glucose"}, {"id": "body_temperature"}, {"id": "waist_circumference"}, {"id": "abdominal_circumference"}, {"id": "hematocrit"}, {"id": "vitamin_d"}, {"id": "ldl_cholesterol"}, {"id": "capillary_glucose"}, {"id": "blood_pressure"}, {"id": "body_weight"}, {"id": "body_height"}, {"id": "body_mass_index"}, {"id": "heart_rate"}, {"id": "respiratory_rate"}, {"id": "oxygen_saturation"}, {"id": "hba1c"}, {"id": "total_cholesterol"}, {"id": "hdl_cholesterol"}, {"id": "triglycerides"}, {"id": "creatinine"}, {"id": "urea"}, {"id": "sodium"}, {"id": "potassium"}, {"id": "uric_acid"}, {"id": "ast"}, {"id": "alt"}, {"id": "ggt"}, {"id": "tsh"}, {"id": "free_t4"}, {"id": "hemoglobin"}, {"id": "mcv"}, {"id": "leukocytes"}, {"id": "platelets"}, {"id": "ferritin"}, {"id": "vitamin_b12"}, {"id": "psa_total"}], "step": "codigos-medidas", "title": "Códigos das medidas e exames do prontuário"}</script>
+<script>
+function extraErrors() { return []; }
+// Core script for offline decision-step pages (see SKILL.md 'Decision cards' and rule 13).
+// Page contract: the builder embeds one JSON object in <script id="data" type="application/json">
+// with keys: artifact_id, step, fingerprints, boundary, allowed (row decision values), rows ([{id}]),
+// cards (card contract below), extra_default (step-level defaults), enums (allowed values per extra key),
+// check_ids (ids of checkbox items, [] if none), options (budget options, [] if none).
+// The page script MUST define extraErrors() (step-specific blocking messages; return [] if none).
+// Required element ids: reviewer, progress, errors, msg, nav, cards, btn-export, btn-clear, file-import.
+// Optional element ids (templates/decision_page_shell.html has them): filter (select with values pend | todos) turns on
+// the pending-first view and the keyboard; empty is the message shown when nothing is pending.
+// Start the page with the one-line load call already at the end of this file.
+//
+// Card contract: {id, num, title, nav, badge, sensitive?, control?, sections[]}
+//   control.kind = 'choice'  -> {store: 'row:<id>' | 'extra:<key>', question, options:[{value,label,hint,tone?}],  tone: ok | no | duvida | neutro paints the pressed button and the card's left border
+//                                edit?: bool, edit_default?: str, edit_label?: str, edit_rows?: int (multi-field blocks),
+//                                note?: {store, label, required_when?}}
+//   control.kind = 'numbers' -> {question, fields:[{store:'extra:<key>', label, step}]}
+//   control.kind = 'checks'  -> {question, items:[{id, label, detail}]}  (ticked ids live in extra.accepted_checks)
+//   sections[]               -> {label?, paras?[], items?[], mark?{before,hit,after}, table?{headers,rows}, details?{summary,text}}
+//                                mark shows a source text with ONE excerpt highlighted (line breaks kept); use it when the
+//                                decision is about that excerpt, so the reviewer never has to find it in the text.
+// Rendering order inside a card: head -> DECISION CONTROL -> sections. Never move the control below the context.
+//
+// Business rules:
+// - Export is never blocked by pending items; `complete` says whether the envelope is ready.
+// - Import is all-or-nothing: validateDoc() must return no errors before applyDoc() runs.
+// - localStorage is a convenience draft keyed by artifact_id; the exported JSON is the record.
+// - Text is written with textContent / DOM nodes only, never innerHTML with data strings.
+// - Pending-first view (when #filter exists): a decided choice card leaves the 'pend' view at once, except while it
+//   has a blocking error, its edit box was just opened, or the reviewer is typing in it. Hidden is not deleted.
+//   Only choice cards are ever hidden: numbers and checks cards start with defaults and must stay in sight.
+// - Keyboard (when #filter exists): J/K or arrows move, digits 1-9 pick an option of the highlighted card, the same
+//   digit again returns it to pending. Keys never fire inside a field; Esc (or Enter in a one-line field) leaves it.
+
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const EXTRA_DEFAULT = DATA.extra_default;
+const LIMIT_IMPORT_BYTES = DATA.limit_import_bytes || 300000;  // pages with hundreds of rows raise it in the data
+const STATE = {reviewer: '', decisions: {}, extra: {}};
+const CARD_BY_ID = {};
+const VIEW = !!document.getElementById('filter');
+let CUR_ID = null, HOLD_ID = null;
+for (const c of DATA.cards) CARD_BY_ID[c.id] = c;
+
+function el(tag, props, kids) {
+  const node = document.createElement(tag);
+  const p = props || {};
+  for (const key of Object.keys(p)) {
+    const v = p[key];
+    if (key === 'text') node.textContent = v;
+    else if (key === 'class') node.className = v;
+    else if (key === 'on') { for (const ev of Object.keys(v)) node.addEventListener(ev, v[ev]); }
+    else if (key === 'attrs') { for (const a of Object.keys(v)) node.setAttribute(a, v[a]); }
+    else node[key] = v;
+  }
+  for (const k of (kids || [])) {
+    if (k === null || k === undefined || k === false) continue;
+    node.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
+  }
+  return node;
+}
+function clearNode(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+function showMsg(text, kind) { const m = document.getElementById('msg'); m.textContent = text; m.className = 'msg ' + (kind || ''); }
+function storeKey() { return 'decision:' + DATA.artifact_id; }
+
+// ── value of each control ─────────────────────────────────────────────────
+function rowState(id) { return STATE.decisions[id] || {decision: 'pendente', edited_text: '', note: ''}; }
+function setRow(id, patch) {
+  STATE.decisions[id] = Object.assign({decision: 'pendente', edited_text: '', note: ''}, STATE.decisions[id] || {}, patch);
+  saveDraft(); updateProgress();
+}
+function getValue(store) {
+  if (store.startsWith('row:')) return rowState(store.slice(4)).decision;
+  const k = store.slice(6);
+  return STATE.extra[k] === undefined ? EXTRA_DEFAULT[k] : STATE.extra[k];
+}
+function setValue(store, v) {
+  if (store.startsWith('row:')) {
+    const id = store.slice(4);
+    const card = CARD_BY_ID[id];
+    const patch = {decision: v};
+    // Seed the editor with the current text the first time 'edit' is chosen, so the reviewer edits instead of retyping.
+    if (v === 'aprovar_com_edicao' && !rowState(id).edited_text && card.control.edit_default) patch.edited_text = card.control.edit_default;
+    setRow(id, patch);
+  } else {
+    setExtra({[store.slice(6)]: v});
+  }
+}
+function getNote(store) { return store.startsWith('row:') ? rowState(store.slice(4)).note : (STATE.extra[store.slice(6)] || ''); }
+function setNote(store, v) { if (store.startsWith('row:')) setRow(store.slice(4), {note: v}); else setExtra({[store.slice(6)]: v}); }
+function setExtra(patch) { STATE.extra = Object.assign({}, EXTRA_DEFAULT, STATE.extra, patch); saveDraft(); updateProgress(); }
+
+// ── completeness and blocking errors ──────────────────────────────────────
+function cardDone(card) {
+  const c = card.control;
+  if (!c) return true;
+  if (c.kind === 'choice') { const v = getValue(c.store); return v !== 'pendente' && v !== null; }
+  if (c.kind === 'numbers') return c.fields.every(f => getValue(f.store) !== null && getValue(f.store) !== undefined);
+  if (c.kind === 'checks') return c.items.every(i => STATE.extra.accepted_checks && STATE.extra.accepted_checks[i.id] === true);
+  return true;
+}
+function cardErrors(card) {
+  const errs = [];
+  const c = card.control;
+  if (c && c.kind === 'choice') {
+    if (c.edit && getValue(c.store) === 'aprovar_com_edicao' && !(rowState(card.id).edited_text || '').trim())
+      errs.push('item ' + card.num + ': texto editado vazio');
+    if (c.note && c.note.required_when && getValue(c.store) === c.note.required_when && !(getNote(c.note.store) || '').trim())
+      errs.push('item ' + card.num + ': escreva o critério');
+  }
+  return errs;
+}
+function pageErrors() {
+  let errs = [];
+  for (const card of DATA.cards) errs = errs.concat(cardErrors(card));
+  return errs.concat(extraErrors());
+}
+function pendingCards() { return DATA.cards.filter(c => c.control && !cardDone(c)).map(c => c.id); }
+
+// ── rendering ─────────────────────────────────────────────────────────────
+function renderCard(card) {
+  const box = el('section', {class: 'card-item', id: 'card-' + card.id, on: {click: () => { if (VIEW && CUR_ID !== card.id) { CUR_ID = card.id; paintCurrent(false); } }}});
+  box.appendChild(el('div', {class: 'ci-head'}, [
+    el('span', {class: 'ci-num', text: card.num}),
+    el('div', {}, [el('div', {class: 'ci-title', text: card.title}), el('div', {class: 'note', text: card.badge || ''})]),
+    el('span', {class: 'ci-status', id: 'st-' + card.id}),
+  ]));
+  if (card.control) box.appendChild(renderControl(card));
+  for (const s of card.sections || []) box.appendChild(renderSection(s));
+  return box;
+}
+function renderControl(card) {
+  const c = card.control;
+  const box = el('div', {class: 'decide'});
+  box.appendChild(el('div', {class: 'q', text: 'O que você decide: ' + c.question}));
+  if (c.kind === 'choice') {
+    const wrap = el('div', {class: 'choices'});
+    c.options.forEach((o, n) => {
+      wrap.appendChild(el('button', {class: 'choice' + (o.tone ? ' tone-' + o.tone : ''), attrs: {'data-card': card.id, 'data-value': o.value,
+          'aria-pressed': String(getValue(c.store) === o.value)},
+        on: {click: () => choose(card, o)}},
+        [VIEW && n < 9 ? el('kbd', {text: String(n + 1)}) : null, o.label, o.hint ? el('small', {text: o.hint}) : null]));
+    });
+    box.appendChild(wrap);
+    if (c.edit) {
+      const ta = el('textarea', {rows: c.edit_rows || 3, on: {input: e => setRow(card.id, {edited_text: e.target.value})}});
+      ta.value = rowState(card.id).edited_text || c.edit_default || '';
+      box.appendChild(el('div', {class: 'edit-box', attrs: {'data-edit': card.id}}, [
+        el('div', {class: 'note', text: c.edit_label || 'Texto editado:'}), ta]));
+    }
+    if (c.note) {
+      const inp = el('input', {type: 'text', value: getNote(c.note.store), on: {input: e => setNote(c.note.store, e.target.value)}});
+      box.appendChild(el('div', {class: 'note-box'}, [el('div', {class: 'note', text: c.note.label}), inp]));
+    }
+  } else if (c.kind === 'numbers') {
+    const wrap = el('div', {class: 'numbers'});
+    for (const f of c.fields) {
+      const v = getValue(f.store);
+      const inp = el('input', {type: 'number', min: '0', step: f.step, value: (v === null || v === undefined) ? '' : String(v),
+        on: {input: e => setExtra({[f.store.slice(6)]: e.target.value === '' ? null : Number(e.target.value)})}});
+      wrap.appendChild(el('label', {}, [f.label + ' ', inp]));
+    }
+    box.appendChild(wrap);
+  } else if (c.kind === 'checks') {
+    const wrap = el('div', {class: 'checks'});
+    for (const i of c.items) {
+      const cb = el('input', {type: 'checkbox', checked: !!(STATE.extra.accepted_checks || {})[i.id],
+        on: {change: e => { const acc = Object.assign({}, STATE.extra.accepted_checks || {}, {[i.id]: e.target.checked}); setExtra({accepted_checks: acc}); refreshCard(card); }}});
+      wrap.appendChild(el('label', {}, [cb, ' ' + i.label, el('details', {}, [el('summary', {text: 'comando técnico'}), el('pre', {text: i.detail})])]));
+    }
+    box.appendChild(wrap);
+  }
+  return box;
+}
+function renderSection(s) {
+  const box = el('div', {class: 'sec'});
+  if (s.label) box.appendChild(el('div', {class: 'lbl', text: s.label}));
+  for (const p of s.paras || []) box.appendChild(el('p', {text: p}));
+  if (s.items) box.appendChild(el('ul', {class: 'tight'}, s.items.map(i => el('li', {text: i}))));
+  if (s.mark) box.appendChild(el('div', {class: 'ctx'}, [String(s.mark.before || ''), el('mark', {text: String(s.mark.hit || '')}), String(s.mark.after || '')]));
+  if (s.table) {
+    box.appendChild(el('div', {class: 'wrap'}, [el('table', {}, [
+      el('thead', {}, [el('tr', {}, s.table.headers.map(h => el('th', {text: h})))]),
+      el('tbody', {}, s.table.rows.map(r => el('tr', {}, r.map(c => el('td', {text: String(c)}))))),
+    ])]));
+  }
+  if (s.details) box.appendChild(el('details', {}, [el('summary', {text: s.details.summary}), el('pre', {text: s.details.text})]));
+  return box;
+}
+
+// Visual sync only: paints one card's pressed buttons and its edit box. It must NOT call updateProgress:
+// updateProgress calls it, so a mutual call recurses until the stack overflows and the page silently stops updating.
+// Queries are scoped to the card's own element: updateProgress syncs every card, and a document-wide query per card is
+// O(cards x DOM) (about 800 ms per click with 1000 cards).
+function syncChoice(card) {
+  const c = card.control;
+  if (!c || c.kind !== 'choice') return;
+  const box = document.getElementById('card-' + card.id);
+  if (!box) return;
+  const current = getValue(c.store), picked = c.options.find(o => o.value === current);
+  for (const b of box.querySelectorAll('button.choice')) b.setAttribute('aria-pressed', String(b.dataset.value === current));
+  if (picked && picked.tone) box.dataset.tone = picked.tone; else delete box.dataset.tone;
+  const eb = box.querySelector('[data-edit]');
+  if (eb) eb.hidden = current !== 'aprovar_com_edicao';
+}
+function refreshCard(card) { syncChoice(card); updateProgress(); }
+// Aggregates only: header counter, per-card status, navigation marks, blocking errors.
+function updateProgress() {
+  const controlled = DATA.cards.filter(c => c.control);
+  const done = controlled.filter(cardDone).length;
+  document.getElementById('progress').textContent = 'Decidido: ' + done + ' de ' + controlled.length + (done === controlled.length ? ' · tudo pronto' : '');
+  for (const card of DATA.cards) {
+    const ok = !card.control || cardDone(card);
+    const box = document.getElementById('card-' + card.id);
+    const st = document.getElementById('st-' + card.id);
+    const nav = document.getElementById('nav-' + card.id);
+    if (box) box.classList.toggle('done', ok && !!card.control);
+    if (st) st.textContent = card.control ? (ok ? '✓ decidido' : 'pendente') : '';
+    if (nav) nav.classList.toggle('done', ok && !!card.control);
+    syncChoice(card);
+  }
+  const errs = pageErrors();
+  const box = document.getElementById('errors');
+  clearNode(box);
+  for (const e of errs.slice(0, 6)) box.appendChild(el('div', {text: '• ' + e}));
+  if (errs.length > 6) box.appendChild(el('div', {text: '• e mais ' + (errs.length - 6) + '…'}));
+}
+function renderNav() {
+  const nav = document.getElementById('nav');
+  clearNode(nav);
+  for (const card of DATA.cards) nav.appendChild(el('a', {href: '#card-' + card.id, id: 'nav-' + card.id,
+    text: card.num + '. ' + (card.nav || card.title), class: card.sensitive ? 'sens' : '', on: {click: () => revealCard(card)}}));
+}
+
+// ── validation, export, import ────────────────────────────────────────────
+function validateExtra(x) {
+  const errs = [];
+  for (const k of Object.keys(DATA.enums || {})) if (!DATA.enums[k].includes(x[k])) errs.push(k + ' inválido');
+  if ('sample_note' in EXTRA_DEFAULT && typeof x.sample_note !== 'string') errs.push('sample_note inválido');
+  if (x.max_calls !== undefined && x.max_calls !== null && !(Number.isInteger(x.max_calls) && x.max_calls >= 0 && x.max_calls <= 100000)) errs.push('max_calls inválido');
+  if (x.max_usd !== undefined && x.max_usd !== null && !(typeof x.max_usd === 'number' && x.max_usd >= 0 && x.max_usd <= 100)) errs.push('max_usd inválido');
+  if ('accepted_checks' in EXTRA_DEFAULT) {
+    const ac = x.accepted_checks;
+    if (!ac || typeof ac !== 'object' || Array.isArray(ac)) errs.push('accepted_checks inválido');
+    else for (const k of Object.keys(ac)) {
+      if (!DATA.check_ids.includes(k)) errs.push('critério desconhecido: ' + k);
+      if (typeof ac[k] !== 'boolean') errs.push('valor inválido em ' + k);
+    }
+  }
+  return errs;
+}
+function validateDoc(obj) {
+  const errs = [];
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return ['o arquivo não é um objeto JSON'];
+  if (obj.schema_version !== 1) errs.push('schema_version inválido (esperado 1)');
+  if (obj.artifact_id !== DATA.artifact_id) errs.push('este arquivo é de outra página');
+  if (obj.decision_step !== DATA.step) errs.push('este arquivo é de outro passo');
+  if (typeof obj.reviewer !== 'string' || obj.reviewer.length > 100) errs.push('nome do revisor inválido');
+  if (!Array.isArray(obj.decisions)) errs.push('decisions ausente');
+  else {
+    if (obj.decisions.length !== DATA.rows.length) errs.push('esperadas ' + DATA.rows.length + ' linhas, recebidas ' + obj.decisions.length);
+    const known = new Set(DATA.rows.map(r => r.id));
+    const seen = new Set();
+    for (const d of obj.decisions) {
+      if (!d || typeof d !== 'object') { errs.push('linha inválida'); continue; }
+      if (!known.has(d.row_id)) { errs.push('item desconhecido: ' + d.row_id); continue; }
+      if (seen.has(d.row_id)) errs.push('item repetido: ' + d.row_id);
+      seen.add(d.row_id);
+      if (!DATA.allowed.includes(d.decision)) errs.push('decisão inválida em ' + d.row_id);
+      if (d.decision === 'aprovar_com_edicao' && (typeof d.edited_text !== 'string' || !d.edited_text.trim() || d.edited_text.length > 1500))
+        errs.push('texto editado inválido em ' + d.row_id);
+      if (d.note !== undefined && d.note !== null && (typeof d.note !== 'string' || d.note.length > 1000)) errs.push('anotação inválida em ' + d.row_id);
+    }
+  }
+  const extra = (obj.extra && typeof obj.extra === 'object' && !Array.isArray(obj.extra)) ? obj.extra : null;
+  if (!extra) return errs.concat(['campos extras ausentes ou inválidos']);
+  return errs.concat(validateExtra(Object.assign({}, EXTRA_DEFAULT, extra)));
+}
+function buildDoc() {
+  const decisions = DATA.rows.map(r => {
+    const d = STATE.decisions[r.id] || {};
+    const decision = d.decision || 'pendente';
+    return {row_id: r.id, decision: decision, edited_text: decision === 'aprovar_com_edicao' ? (d.edited_text || '') : null, note: d.note || ''};
+  });
+  const pendingRows = decisions.filter(d => d.decision === 'pendente').map(d => d.row_id);
+  const pending = pendingCards();
+  const errors = pageErrors();
+  if (!STATE.reviewer.trim()) errors.unshift('nome do revisor não informado');
+  return {
+    schema_version: 1, artifact_id: DATA.artifact_id, decision_step: DATA.step,
+    exported_at: new Date().toISOString(), reviewer: STATE.reviewer,
+    source_fingerprints: DATA.fingerprints, data_boundary: DATA.boundary,
+    complete: pending.length === 0 && errors.length === 0,
+    pending_items: pending, pending_rows: pendingRows, validation_errors: errors,
+    decisions: decisions, extra: pageExtra()
+  };
+}
+function pageExtra() { return Object.assign({}, EXTRA_DEFAULT, STATE.extra); }
+function saveDraft() { try { localStorage.setItem(storeKey(), JSON.stringify(buildDoc())); } catch (e) { /* convenience only */ } }
+function applyDoc(obj) {
+  STATE.reviewer = obj.reviewer || '';
+  document.getElementById('reviewer').value = STATE.reviewer;
+  STATE.decisions = {};
+  for (const d of obj.decisions) STATE.decisions[d.row_id] = {decision: d.decision, edited_text: d.edited_text || '', note: d.note || ''};
+  STATE.extra = Object.assign({}, EXTRA_DEFAULT, obj.extra || {});
+  renderAll();
+}
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(storeKey());
+    if (!raw) return;
+    const obj = JSON.parse(raw);
+    if (validateDoc(obj).length === 0) applyDoc(obj);
+  } catch (e) { /* ignored draft */ }
+}
+function download(name, content) {
+  const url = URL.createObjectURL(new Blob([content], {type: 'application/json'}));
+  const a = el('a', {href: url, download: name});
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
+function exportDoc() {
+  const doc = buildDoc();
+  download(DATA.artifact_id + '.decisions.json', JSON.stringify(doc, null, 2));
+  saveDraft();
+  showMsg(doc.complete ? 'Exportado. Tudo decidido.' : 'Exportado, mas ainda faltam ' + doc.pending_items.length + ' decisão(ões) ou há erros.', doc.complete ? 'ok' : 'warn');
+}
+function importFile(file) {
+  if (!file) return;
+  if (file.size > LIMIT_IMPORT_BYTES) { showMsg('Arquivo grande demais (acima de ' + Math.round(LIMIT_IMPORT_BYTES / 1000) + ' KB). Importação recusada.', 'err'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    let obj;
+    try { obj = JSON.parse(reader.result); } catch (e) { showMsg('Este arquivo não é um JSON válido.', 'err'); return; }
+    const errs = validateDoc(obj);
+    if (errs.length) { showMsg('Importação recusada: ' + errs.join('; '), 'err'); return; }
+    applyDoc(obj); saveDraft();
+    showMsg('Importado: ' + obj.decisions.length + ' item(ns) lidos.', 'ok');
+  };
+  reader.readAsText(file);
+}
+function clearDraft() {
+  STATE.decisions = {};
+  STATE.extra = Object.assign({}, EXTRA_DEFAULT);
+  STATE.reviewer = '';
+  document.getElementById('reviewer').value = '';
+  try { localStorage.removeItem(storeKey()); } catch (e) { /* ignore */ }
+  renderAll();
+  showMsg('Rascunho limpo nesta página.', 'ok');
+}
+// Full re-render: only on load, import and clear. Never from a keystroke handler, because it drops focus.
+function renderAll() {
+  const cards = document.getElementById('cards');
+  clearNode(cards);
+  for (const card of DATA.cards) cards.appendChild(renderCard(card));
+  renderNav();
+  updateProgress();
+  applyView(false);
+}
+
+// ── pending-first view and keyboard (active only when the shell has #filter) ─────────────────────
+function isChoice(card) { return !!card.control && card.control.kind === 'choice'; }
+function editOpen(card) { return isChoice(card) && !!card.control.edit && getValue(card.control.store) === 'aprovar_com_edicao'; }
+function cardHidden(card) {
+  if (!VIEW || document.getElementById('filter').value !== 'pend' || !isChoice(card)) return false;
+  if (!cardDone(card) || cardErrors(card).length || HOLD_ID === card.id) return false;
+  const box = document.getElementById('card-' + card.id), a = document.activeElement;
+  return !(box && a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'));
+}
+function visibleCards() { return DATA.cards.filter(c => !cardHidden(c)); }
+function paintCurrent(scroll) {
+  for (const card of DATA.cards) { const b = document.getElementById('card-' + card.id); if (b) b.classList.toggle('cur', card.id === CUR_ID); }
+  const cur = document.getElementById('card-' + CUR_ID);
+  if (cur && scroll) cur.scrollIntoView({block: 'start'});  // the shell's scroll-margin-top keeps it below the sticky header
+}
+function applyView(scroll) {
+  if (!VIEW) return;
+  for (const card of DATA.cards) { const b = document.getElementById('card-' + card.id); if (b) b.hidden = cardHidden(card); }
+  const vis = visibleCards();
+  if (!vis.some(c => c.id === CUR_ID)) {
+    // The highlighted card left the view: take the next visible one in page order, else the last one.
+    const from = Math.max(0, DATA.cards.findIndex(c => c.id === CUR_ID));
+    const next = DATA.cards.slice(from).find(c => !cardHidden(c)) || vis[vis.length - 1];
+    CUR_ID = next ? next.id : null;
+  }
+  const choices = DATA.cards.filter(isChoice);
+  const empty = document.getElementById('empty');
+  if (empty) empty.hidden = !(choices.length && choices.every(cardHidden));
+  paintCurrent(scroll);
+}
+function choose(card, option) {
+  const c = card.control;
+  // In the pending-first view the same option again undoes the decision, as in the quick triage page.
+  setValue(c.store, VIEW && getValue(c.store) === option.value && c.store.startsWith('row:') ? 'pendente' : option.value);
+  refreshCard(card);
+  if (!VIEW) return;
+  HOLD_ID = editOpen(card) ? card.id : null;
+  CUR_ID = card.id;
+  applyView(true);
+}
+function moveCurrent(delta) {
+  const vis = visibleCards();
+  if (!vis.length) return;
+  const at = Math.max(0, vis.findIndex(c => c.id === CUR_ID));
+  const target = vis[Math.min(vis.length - 1, Math.max(0, at + delta))];
+  HOLD_ID = null; CUR_ID = target.id;
+  applyView(true);
+}
+function revealCard(card) {
+  if (!VIEW) return;
+  if (cardHidden(card)) document.getElementById('filter').value = 'todos';
+  HOLD_ID = null; CUR_ID = card.id;
+  applyView(false);
+}
+if (VIEW) {
+  document.getElementById('filter').addEventListener('change', () => { HOLD_ID = null; applyView(true); });
+  // A card kept in view because the reviewer was typing in it leaves once the focus goes elsewhere.
+  document.getElementById('cards').addEventListener('focusout', () => setTimeout(() => {
+    const held = document.getElementById('card-' + HOLD_ID);
+    if (held && !held.contains(document.activeElement)) HOLD_ID = null;
+    applyView(false);
+  }, 0));
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target, tag = t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      if (e.key === 'Escape' || (e.key === 'Enter' && tag === 'INPUT' && t.type === 'text')) t.blur();
+      return;
+    }
+    if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') { moveCurrent(1); e.preventDefault(); }
+    else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') { moveCurrent(-1); e.preventDefault(); }
+    else if (/^[1-9]$/.test(e.key)) {
+      const card = CARD_BY_ID[CUR_ID];
+      const option = card && isChoice(card) && !cardHidden(card) ? card.control.options[Number(e.key) - 1] : null;
+      if (option) { choose(card, option); e.preventDefault(); }
+    }
+  });
+}
+document.getElementById('reviewer').addEventListener('input', e => { STATE.reviewer = e.target.value; saveDraft(); });
+document.getElementById('btn-export').addEventListener('click', exportDoc);
+document.getElementById('btn-clear').addEventListener('click', () => { if (confirm('Apagar TODAS as decisões desta página neste navegador? Exporte antes se quiser guardar.')) clearDraft(); });
+document.getElementById('file-import').addEventListener('change', e => importFile(e.target.files[0]));
+STATE.extra = Object.assign({}, EXTRA_DEFAULT);
+loadDraft();
+renderAll();
+
+</script>
+<script>
+// Shell text. Optional data keys: title, warning, intro (up to three strings), glossary ([[term, definition], ...]).
+(function () {
+  const $ = id => document.getElementById(id);
+  const title = DATA.title || DATA.artifact_id;
+  document.title = title; $('title').textContent = title;
+  if (DATA.warning) { $('aviso').textContent = DATA.warning; $('aviso').hidden = false; }
+  const intro = (DATA.intro && DATA.intro.length) ? DATA.intro : [
+    'Decida cada item pelos botões; o item decidido sai da lista de pendentes.',
+    'Ao terminar, ou a qualquer momento, clique em Exportar e envie o arquivo.',
+    'O rascunho fica só neste navegador; o arquivo exportado é o registro.'];
+  const ul = document.createElement('ul');
+  intro.slice(0, 3).forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  $('intro').appendChild(ul);
+  if (DATA.glossary && DATA.glossary.length) {
+    $('glossary').hidden = false;
+    DATA.glossary.forEach(pair => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = pair[0]; dd.textContent = pair[1];
+      $('glossary-list').appendChild(dt); $('glossary-list').appendChild(dd);
+    });
+  }
+  $('nav-summary').textContent = 'Índice (' + DATA.cards.length + ' itens)';
+  $('about').textContent = 'Página: ' + DATA.artifact_id + ' · passo: ' + DATA.step + '\nLimite dos dados: ' +
+    (typeof DATA.boundary === 'string' ? DATA.boundary : JSON.stringify(DATA.boundary)) +
+    '\nEntradas (sha256):\n' + JSON.stringify(DATA.fingerprints, null, 1);
+})();
+</script></body></html>
