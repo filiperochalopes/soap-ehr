@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "artifact_id": "soap-ehr-codigos-medidas-v1",
+  "decision_step": "codigos-medidas",
+  "exported_at": "2026-12-25T18:26:38.606Z",
+  "reviewer": "",
+  "source_fingerprints": {
+    "app/lib/enrichment/catalog.ts": "ebfb7eba89abc9d8789f6ae3ead9141c79d4119a598ea91031f434dcf4e2b213",
+    "app/lib/enrichment/labs.ts": "6e16603ed74c12d0f1236353fccc6beb1f15b6764694830d8c15052225715087",
+    "app/lib/enrichment/terminology.ts": "276b12db5c13cb3b8a7c9852f8e9e53839c7f0e5099b43defb4046cfa71f901c",
+    "app/lib/enrichment/vitals.ts": "abf8baf71724ec8d065f257f01ee385973e195427a9ba9768f521ae7105a1430"
+  },
+  "data_boundary": "Só códigos públicos e exemplos inventados. Nenhum dado de paciente.",
+  "complete": false,
+  "pending_items": [],
+  "pending_rows": [],
+  "validation_errors": [
+    "nome do revisor não informado"
+  ],
+  "decisions": [
+    {
+      "row_id": "blood_glucose",
+      "decision": "alternativa_1",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "body_temperature",
+      "decision": "alternativa_1",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "waist_circumference",
+      "decision": "alternativa_2",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "abdominal_circumference",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "hematocrit",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "vitamin_d",
+      "decision": "alternativa_1",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "ldl_cholesterol",
+      "decision": "alternativa_1",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "capillary_glucose",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "blood_pressure",
+      "decision": "outro",
+      "edited_text": null,
+      "note": "A pressão arterial é boa, ser extraída as históricas, separada da dialistólica, como dois dados objetivos. "
+    },
+    {
+      "row_id": "body_weight",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "body_height",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "body_mass_index",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "heart_rate",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "respiratory_rate",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "oxygen_saturation",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "hba1c",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "total_cholesterol",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "hdl_cholesterol",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "triglycerides",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "creatinine",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "urea",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "sodium",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "potassium",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "uric_acid",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "ast",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "alt",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "ggt",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "tsh",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "free_t4",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "hemoglobin",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "mcv",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "leukocytes",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "platelets",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "ferritin",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "vitamin_b12",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    },
+    {
+      "row_id": "psa_total",
+      "decision": "aprovar",
+      "edited_text": null,
+      "note": ""
+    }
+  ],
+  "extra": {}
+}

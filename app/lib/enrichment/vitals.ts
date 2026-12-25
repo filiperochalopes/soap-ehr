@@ -8,7 +8,7 @@
  */
 import type { ExtractedKind, LabKind } from "./catalog";
 
-export const VITALS_EXTRACTOR = "regex-vitals@3";
+export const VITALS_EXTRACTOR = "regex-vitals@4";
 
 type FactBase = {
   /** Start of the snippet in the original text. */
@@ -339,9 +339,9 @@ const SCALAR_RULES: readonly ScalarRule[] = [
     unit: "cm",
   },
   {
-    kind: "body_temperature",
+    kind: "body_temperature", // always axillary here; one that names another site (oral, retal, timpânica) is not read
     pattern: scalarPattern({
-      label: String.raw`temperatura(?:\s+(?:corporal|axilar|oral|retal|timp[âa]nica))?|temp\.?(?:\s+ax(?:ilar|\.)?)?|t\.?\s?ax(?:ilar|\.)?`,
+      label: String.raw`temperatura(?:\s+(?:corporal|axilar))?|temp\.?(?:\s+ax(?:ilar|\.)?)?|t\.?\s?ax(?:ilar|\.)?`,
       number: String.raw`\d{2}(?:[.,]\d{1,2})?`,
       units: CELSIUS,
     }),

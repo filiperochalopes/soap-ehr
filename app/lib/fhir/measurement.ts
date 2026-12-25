@@ -93,10 +93,15 @@ export function categoryOf(kind: MeasurementKind): "exam" | "laboratory" | "vita
 
 const coding = ({ code, display, system }: StandardCode) => ({ code, display, system });
 
+/** The R4 vital sign profiles ask for the generic code next to a more precise one. */
+const GENERIC_CODES: Partial<Record<MeasurementKind, ReturnType<typeof coding>>> = {
+  body_temperature: { code: "8310-5", display: "Body temperature", system: "http://loinc.org" },
+  oxygen_saturation: { code: "2708-6", display: "Oxygen saturation in Arterial blood", system: "http://loinc.org" },
+};
+
 export function codingsOf(kind: MeasurementKind) {
-  const codes = [coding(MEASUREMENT_CODES[kind])];
-  // the R4 oxygen saturation profile asks for the generic code next to the pulse oximetry one
-  return kind === "oxygen_saturation" ? [...codes, { code: "2708-6", display: "Oxygen saturation in Arterial blood", system: "http://loinc.org" }] : codes;
+  const generic = GENERIC_CODES[kind];
+  return [coding(MEASUREMENT_CODES[kind]), ...(generic ? [generic] : [])];
 }
 
 const quantity = ({ unit, value }: MeasurementValue) => ({ code: unit, system: "http://unitsofmeasure.org", unit, value });

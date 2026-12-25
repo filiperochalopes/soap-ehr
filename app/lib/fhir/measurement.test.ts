@@ -156,3 +156,15 @@ test("a search that cannot be honoured is an error, not a wider answer", () => {
   }
   assert.equal(parseMeasurementSearch(new URLSearchParams("patient=Patient/7&_count=500")).limit, 100);
 });
+
+test("the codes the clinician chose are the ones served, and the R4 profile still finds the generic one", () => {
+  const codes = (kind: MeasurementKind) => toFhirMeasurement(history(measurement(kind))).code.coding.map((item) => item.code);
+  assert.deepEqual(codes("blood_glucose"), ["1558-6"]);
+  assert.deepEqual(codes("body_temperature"), ["8328-7", "8310-5"]);
+  assert.deepEqual(codes("waist_circumference"), ["1162535003"]);
+  assert.deepEqual(codes("abdominal_circumference"), ["396552003"]);
+  assert.deepEqual(codes("vitamin_d"), ["1989-3"]);
+  assert.deepEqual(codes("ldl_cholesterol"), ["13457-7"]);
+  assert.deepEqual(codes("hematocrit"), ["28317006"]);
+  assert.deepEqual(codes("capillary_glucose"), ["32016-8"]);
+});

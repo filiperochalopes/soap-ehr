@@ -9,7 +9,7 @@
 import { archetypeOf, LAB_KINDS, type LabKind } from "./catalog";
 import { between, NOT_WORD_AFTER, NOT_WORD_BEFORE, overlaps, spanOf, type SkippedMeasurement, type Span } from "./vitals";
 
-export const LABS_EXTRACTOR = "regex-labs@1";
+export const LABS_EXTRACTOR = "regex-labs@2";
 
 export type LabFact = Span & {
   /** Date written in the note, `YYYY-MM-DD`. */
@@ -58,14 +58,16 @@ function plateletCount(digits: string, unit: string | undefined) {
 }
 
 const COUNT_UNITS = String.raw`mil(?:\s?${PER_VOLUME})?|${PER_VOLUME}`;
+/** Never D2, whose digit would also be read as the value: "Vitamina D2 28". */
 const VITAMIN_D =
-  String.raw`25\s?-?\s?\(?oh\)?[\s-]{0,2}(?:vit(?:amina|\.)?\s?)?d3?|vit(?:amina|\.)?\s?d3?(?:\s?-\s?oh(?:\s?-\s?25)?|\s?\(?25\s?-?\s?oh\)?|\s+total)?|vit(?:amina|\.)?\s25\s?-?\s?oh|d3`;
+  String.raw`25\s?-?\s?\(?oh\)?[\s-]{0,2}(?:vit(?:amina|\.)?\s?)?d(?!2(?!\d))3?|vit(?:amina|\.)?\s?d(?!2(?!\d))3?(?:\s?-\s?oh(?:\s?-\s?25)?|\s?\(?25\s?-?\s?oh\)?|\s+total)?|vit(?:amina|\.)?\s25\s?-?\s?oh|d3`;
 
 const RULES: Record<LabKind, LabRule> = {
   hba1c: { label: "hba1?c|hb1a?c|hemoglobina\\s+glicad[ao]", range: { max: 20, min: 3 }, units: "%" },
   blood_glucose: {
     inUrine: true,
-    label: String.raw`gli(?:cose|cemia|c\.?)(?:\s+(?:de|em)\s+jejum)?`,
+    // in a tolerance test it is not a fasting glucose
+    label: String.raw`(?<!(?:totg|ttog|gtt|curva\s+glic[êe]mica)[^.;\n]{0,20})gli(?:cose|cemia|c\.?)(?:\s+(?:de|em)\s+jejum)?`,
     range: { max: 1500, min: 20 },
     units: MG_DL,
   },

@@ -130,3 +130,13 @@ test("a date that closes a sentence does not date what comes next", () => {
     "total_cholesterol 160 mg/dL 2026-10-01",
   ]);
 });
+
+test("what would contradict the code of the test is not read: a tolerance test is not fasting, D2 is not D3", () => {
+  for (const text of ["TOTG glicose 141", "TOTG: glicose 141", "TOTG 75 g glicose 141", "curva glicêmica: glicose 141", "glicose pós-prandial 141", "glicose 2h 141"]) {
+    assert.deepEqual(read(`Lab (10/11/2026) ${text}`), [], text);
+  }
+  for (const label of ["Vitamina D2", "25-OH vitamina D2", "Vit. 25 OH D2", "25-OH-D2"]) {
+    assert.deepEqual(read(`Lab (10/11/2026) ${label} 28`), [], label);
+  }
+  assert.deepEqual(read("Lab (10/11/2026) HbA1c 6,1% TOTG 92/141. Glicose 98 Vit D 28"), ["hba1c 6.1 % 2026-11-10", "blood_glucose 98 mg/dL 2026-11-10", "vitamin_d 28 ng/mL 2026-11-10"]);
+});

@@ -3,6 +3,9 @@
     python3 docs/labs/auditoria-codigos/build.py build <athena.zip>
     python3 docs/labs/auditoria-codigos/build.py read <export.json>
 
+Version 1 of the page was answered on 25/12/2026 (decisoes-v1.json) and applied to the code. It is kept as it was answered:
+another round needs new alternatives in dados.ts and another artifact id.
+
 `build` stops if any code, name or concept id is not a valid standard Measurement concept of that Athena download.
 `read` changes nothing: it checks that the export belongs to this page and to the current sources, and lists what was decided.
 Needs the page templates of the interactive-audit-html skill (AUDIT_SKILL_DIR).

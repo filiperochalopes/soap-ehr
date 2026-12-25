@@ -362,7 +362,11 @@ test("temperature: labels, sites and units", () => {
     ["Tax 36.5", ["temp 36.5"]],
     ["T.ax: 37,8°C", ["temp 37.8"]],
     ["temp axilar 38,2 graus", ["temp 38.2"]],
-    ["temperatura retal 34,1 °C", ["temp 34.1"]],
+    ["temperatura axilar 34,1 °C", ["temp 34.1"]],
+    // the code says axillary: a reading that names another site is not that measurement
+    ["temperatura retal 37,8 °C", []],
+    ["temperatura oral 37,1", []],
+    ["temperatura timpânica 37", []],
     ["T 39 °C", ["temp 39"]],
     ["Temperatura 28,5 °C", ["temp 28.5"]],
   ]);

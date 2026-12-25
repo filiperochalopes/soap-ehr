@@ -22,7 +22,7 @@ and nothing stored, the screen is the same as before.
 | Oxygen saturation | `SpO2 97%`, `SatO2 97`; `Sat` **needs `%`** | % | `pulse_oximetry.v1` (1.1.6) |
 | Waist circumference | `circunferência da cintura 92`; `CC` and `cintura` alone **need `cm`** | cm | `waist_circumference.v1` (1.0.5) |
 | Abdominal circumference | `circunferência abdominal 104`; `CA` **needs `cm`** | cm | `body_segment_circumference.v1` (1.0.1), segment "Abdome" |
-| Temperature | `Tax 36,5`, `Temperatura 36,6 ºC`; `T` **needs `°C`** | Cel | `body_temperature.v2` (2.1.11) |
+| Temperature (axillary) | `Tax 36,5`, `Temperatura 36,6 ºC`; `T` **needs `°C`**; never oral, rectal or tympanic | Cel | `body_temperature.v2` (2.1.11) |
 | Capillary glucose | `HGT 110`, `glicemia capilar 98`, `dextro 54` | mg/dL | `laboratory_test_result.v1` (1.2.8) + `laboratory_test_analyte.v1` (1.2.3) |
 
 The nodes in `app/lib/enrichment/catalog.ts` were compared with the ADL published in the openEHR CKM at those
@@ -151,9 +151,12 @@ stored as FHIR. It needs a `full` token, like the rest of the API. The Objective
 - **Gaps.** A `warning` OperationOutcome in the Bundle says how many notes were not read.
 - **Addresses.** The definitions live under `https://ehr.filipelopes.med.br/fhir` (`FHIR_CANONICAL_BASE`) and are served at
   those same addresses. They are permanent once published.
-- **Codes** are in `app/lib/enrichment/terminology.ts`, each looked up in the OHDSI vocabulary of 27-FEB-26. Waist, abdomen
-  and hematocrit use SNOMED CT because the LOINC terms available add a site or method the note does not state. "Glicose" in
-  a dated block is taken as serum or plasma glucose, never as fasting. **No clinician has reviewed this table yet.**
+- **Codes** are in `app/lib/enrichment/terminology.ts`, each looked up in the OHDSI vocabulary of 27-FEB-26. Reviewed by
+  the clinician on 25/12/2026 ([page and answers](labs/auditoria-codigos)). Some say more than the text because they hold
+  for every note of this clinic: glucose is **fasting**, temperature is **axillary**, the waist is taken **midway between the
+  lowest rib and the iliac crest**, LDL is **calculated**, vitamin D is **D3**. A reading that says otherwise (rectal
+  temperature, a tolerance test, D2) is not read. Abdomen and hematocrit use SNOMED CT: for hematocrit, every LOINC term
+  names a method the note does not state.
 
 To check the resources with the official validator (synthetic data, nothing leaves the machine but the download of public
 packages):

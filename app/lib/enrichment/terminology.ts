@@ -2,9 +2,11 @@
  * The standard code of each measurement, for whoever projects it (FHIR and OMOP). Pure data.
  *
  * Every code, name and `conceptId` was looked up in the OHDSI vocabulary v5.0 27-FEB-26 (LOINC 2.80, UCUM 1.8.2, SNOMED CT
- * International 2025-02-01), where each is a valid standard concept of the domain Measurement or Unit. A code never says
- * more than the note does: where the only LOINC terms add a site or a method that was not written (waist, abdomen,
- * hematocrit), the plain SNOMED CT term is used.
+ * International 2025-02-01), where each is a valid standard concept of the domain Measurement or Unit. A code does not
+ * say more than the note does (hematocrit is in SNOMED CT because every LOINC term names a method), except where the
+ * clinician who writes the notes said what is always true of them: glucose is fasting, temperature is axillary, the waist
+ * is taken midway between the lowest rib and the iliac crest, LDL is calculated and vitamin D is D3
+ * (docs/labs/auditoria-codigos, 25/12/2026). Another clinic would have to answer again.
  */
 import { MEASUREMENT_CATALOG, type MeasurementKind } from "./catalog";
 
@@ -19,11 +21,11 @@ export const MEASUREMENT_CODES: Record<MeasurementKind, StandardCode> = {
   abdominal_circumference: snomed("396552003", 4245376, "Abdominal circumference"),
   alt: loinc("1742-6", 3006923, "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"),
   ast: loinc("1920-8", 3013721, "Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma"),
-  blood_glucose: loinc("2345-7", 3004501, "Glucose [Mass/volume] in Serum or Plasma"),
+  blood_glucose: loinc("1558-6", 3037110, "Fasting glucose [Mass/volume] in Serum or Plasma"),
   blood_pressure: loinc("85354-9", 36203185, "Blood pressure panel with all children optional"),
   body_height: loinc("8302-2", 3036277, "Body height"),
   body_mass_index: loinc("39156-5", 3038553, "Body mass index (BMI) [Ratio]"),
-  body_temperature: loinc("8310-5", 3020891, "Body temperature"),
+  body_temperature: loinc("8328-7", 3025085, "Axillary temperature"),
   body_weight: loinc("29463-7", 3025315, "Body weight"),
   capillary_glucose: loinc("32016-8", 3004077, "Glucose [Mass/volume] in Capillary blood"),
   creatinine: loinc("2160-0", 3016723, "Creatinine [Mass/volume] in Serum or Plasma"),
@@ -35,7 +37,7 @@ export const MEASUREMENT_CODES: Record<MeasurementKind, StandardCode> = {
   heart_rate: loinc("8867-4", 3027018, "Heart rate"),
   hematocrit: snomed("28317006", 4151358, "Hematocrit determination"),
   hemoglobin: loinc("718-7", 3000963, "Hemoglobin [Mass/volume] in Blood"),
-  ldl_cholesterol: loinc("2089-1", 3028437, "Cholesterol in LDL [Mass/volume] in Serum or Plasma"),
+  ldl_cholesterol: loinc("13457-7", 3028288, "Cholesterol in LDL [Mass/volume] in Serum or Plasma by calculation"),
   leukocytes: loinc("26464-8", 3010813, "Leukocytes [#/volume] in Blood"),
   mcv: loinc("30428-7", 3024731, "MCV [Entitic mean volume] in Red Blood Cells"),
   oxygen_saturation: loinc("59408-5", 40762499, "Oxygen saturation in Arterial blood by Pulse oximetry"),
@@ -50,8 +52,8 @@ export const MEASUREMENT_CODES: Record<MeasurementKind, StandardCode> = {
   urea: loinc("3091-6", 3034204, "Urea [Mass/volume] in Serum or Plasma"),
   uric_acid: loinc("3084-1", 3037556, "Urate [Mass/volume] in Serum or Plasma"),
   vitamin_b12: loinc("2132-9", 3000593, "Cobalamin (Vitamin B12) [Mass/volume] in Serum or Plasma"),
-  vitamin_d: loinc("62292-8", 40765040, "25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Mass/volume] in Serum or Plasma"),
-  waist_circumference: snomed("276361009", 4172830, "Waist circumference"),
+  vitamin_d: loinc("1989-3", 3020149, "25-hydroxyvitamin D3 [Mass/volume] in Serum or Plasma"),
+  waist_circumference: snomed("1162535003", 37160495, "Waist circumference at midpoint between lowest rib and iliac crest"),
 };
 
 const PRESSURE_CODES: Record<string, StandardCode> = {
