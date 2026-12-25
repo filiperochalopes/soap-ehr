@@ -26,3 +26,8 @@ import/*
 .playwright-mcp/
 docs/handoff-*
 docs/plan*
+
+# Playwright
+e2e/.state.json
+test-results/
+playwright-report/

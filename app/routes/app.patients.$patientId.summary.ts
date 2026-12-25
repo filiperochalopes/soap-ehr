@@ -17,6 +17,7 @@ export async function loader({
     where: { id: patientId },
     select: {
       birthDate: true,
+      contacts: { select: { name: true } },
       gender: true,
       name: true,
     },
@@ -30,7 +31,12 @@ export async function loader({
     (composition) => composition.kind === "soap",
   );
   const summary = await generateClinicalSummary({
-    patient,
+    patient: {
+      birthDate: patient.birthDate,
+      contactNames: patient.contacts.map((contact) => contact.name),
+      gender: patient.gender,
+      name: patient.name,
+    },
     soapNotes,
   });
 
