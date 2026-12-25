@@ -1,10 +1,12 @@
 /**
- * Version 1 of the person-name protection policy: one pure function over one text. No I/O.
+ * Version 2 of the person-name protection policy: one pure function over one text. No I/O.
  *
  * The policy is deliberately the conservative one, "doubt protects":
  * 1. identifiers with a shape (CPF, CNS, phone, e-mail) -> `[REMOVIDO]`; full dates (numeric, ISO, spelled out) -> `[DATA]`;
- * 2. the record's own names (patient, merged cadastros, contacts) -> `[PACIENTE]` / `[CONTATO]`;
- * 3. every range that EITHER NER model tagged as a person, widened to whole words -> `[PESSOA]`.
+ * 2. the record's own names and initials (patient, merged cadastros, contacts) -> `[PACIENTE]` / `[CONTATO]`;
+ * 3. every range that EITHER NER model tagged as a person, widened to whole words -> `[PESSOA]`;
+ * 4. the capitalised name written after a social-name cue ("nome social", "prefere ser chamada de") -> `[PESSOA]`. The
+ *    registration has no field for it, and the models miss it more than other names.
  * Every range is found in the coordinates of the original text and the ranges are united before anything is
  * replaced. There are no clinical exceptions yet: an exception enters only with its reason, counter-example,
  * aggregate evidence and a negative test (docs/plano-v0.4.md, 4.2), and bumps `PRIVACY_POLICY_VERSION`.
@@ -15,7 +17,7 @@ import { PrivacyFailure } from "./failure";
 import { findPatternSpans, findRecordNameSpans, type LabelledSpan, type RecordNames } from "./scrub";
 
 /** Part of every invalidation hash: change it whenever a rule, a list or a placeholder changes. */
-export const PRIVACY_POLICY_VERSION = "union-v1";
+export const PRIVACY_POLICY_VERSION = "union-v2";
 
 /** The placeholders this policy writes. Anything that checks protected output must look past them. */
 export const PLACEHOLDER_PATTERN = /\[(?:REMOVIDO|DATA|PACIENTE|CONTATO|PESSOA)\]/g;
@@ -53,6 +55,14 @@ function findDateSpans(text: string): LabelledSpan[] {
     }
   }
   return spans;
+}
+
+const SOCIAL_NAME_CUE = String.raw`(?:(?:[Nn]ome [Ss]ocial|NOME SOCIAL)\s*(?:[:–-]\s*)?(?:é\s+)?|(?:[Pp]refere|[Qq]uer|[Gg]osta de|[Dd]eseja)\s+ser\s+chamad[oa]\s+(?:de|por)\s+)`;
+const CAPITALISED = String.raw`\p{Lu}[\p{L}\p{M}'-]+`;
+const SOCIAL_NAME_RE = new RegExp(`(?<=${SOCIAL_NAME_CUE})${CAPITALISED}(?:\\s+(?:d[aeo]s?\\s+)?${CAPITALISED}){0,3}`, "gu");
+
+function findSocialNameSpans(text: string): LabelledSpan[] {
+  return [...text.matchAll(SOCIAL_NAME_RE)].map((match) => ({ start: match.index, end: match.index + match[0].length, label: PERSON_LABEL }));
 }
 
 function codePointBefore(text: string, index: number) {
@@ -149,6 +159,7 @@ export function protectClinicalText(
     ...findPatternSpans(text),
     ...findDateSpans(text),
     ...findRecordNameSpans(text, options.names ?? {}),
+    ...findSocialNameSpans(text),
     ...modelSpans(text, options.detections),
   ];
   let result = "";

@@ -231,3 +231,58 @@ test("the same input always yields the same output", () => {
   };
   assert.equal(protectClinicalText(text, options), protectClinicalText(text, options));
 });
+
+test("the initials of the record's own names are masked, alone or next to a name", () => {
+  const names = { contactNames: ["Odete Ximenes"], patientName: "Rosângela Varela de Trindade" };
+  for (const [text, expected] of [
+    ["Paciente R.V.T., em seguimento.", "Paciente [PACIENTE], em seguimento."],
+    ["R. V. T. refere tosse.", "[PACIENTE] refere tosse."],
+    ["Paciente R.T. retorna.", "Paciente [PACIENTE] retorna."],
+    ["Paciente R.V.T retorna.", "Paciente [PACIENTE] retorna."],
+    ["Paciente R. Trindade nega dor.", "Paciente [PACIENTE] nega dor."],
+    ["Rosângela T. refere melhora.", "[PACIENTE] refere melhora."],
+    ["Orientei Rosângela V. Trindade.", "Orientei [PACIENTE]."],
+    ["Mãe (O. Ximenes) e O.X. ligaram.", "Mãe ([CONTATO]) e [CONTATO] ligaram."],
+  ] as const) {
+    assert.equal(protectClinicalText(text, { detections: NONE, names }), expected);
+    assert.equal(scrubClinicalText(text, names), expected, "the plugins and the summary use the same rule");
+  }
+});
+
+test("a lone initial goes with the name only when it is the record's, and never cuts an abbreviation", () => {
+  const names = { contactNames: ["Olga Varela"], patientName: "Rosângela Varela de Trindade" };
+  for (const [text, expected] of [
+    ["Sala B. Trindade", "Sala B. [PACIENTE]"],
+    ["Rosângela B. nega dor.", "[PACIENTE] B. nega dor."],
+    ["Dei a Rosângela V.O. 1 comprimido.", "Dei a [PACIENTE] V.O. 1 comprimido."], // by mouth
+    ["O. V. Trindade ligou.", "[CONTATO] ligou."], // the contact's initials run into the patient's surname
+  ] as const) {
+    assert.equal(protectClinicalText(text, { detections: NONE, names }), expected);
+    assert.equal(scrubClinicalText(text, names), expected);
+  }
+});
+
+test("initials that are not the record's, or that are a clinical abbreviation in use, stay", () => {
+  const same = (text: string, patientName: string) => assert.equal(protectClinicalText(text, { detections: NONE, names: { patientName } }), text);
+  same("Uso de 2.000 U.I. ao dia. T. livre 1,1. r.v.t. RVT", "Rosângela Varela Trindade");
+  same("P.A. 130x85 mmHg, P.A.: 128x82", "Paulo Araújo");
+  same("F.C. 72 bpm", "Franciele Carvalho");
+  same("H.D.A.: cefaleia há 3 dias. A.P.: sem alterações.", "Humberto Damasceno Araújo");
+  same("A.P.: sem alterações.", "Abelardo Peixoto");
+  // the same letters without the clinical use are the patient
+  assert.equal(protectClinicalText("P.A. nega dor.", { detections: NONE, names: { patientName: "Paulo Araújo" } }), "[PACIENTE] nega dor.");
+});
+
+test("the name after a social-name cue is masked even when no model sees it", () => {
+  for (const [text, expected] of [
+    ["Prefere ser chamada de Iracema. Retorno em 30 dias.", "Prefere ser chamada de [PESSOA]. Retorno em 30 dias."],
+    ["Nome social: Ticiane de Lisboa, 34 anos.", "Nome social: [PESSOA], 34 anos."],
+    ["NOME SOCIAL TICIANE LISBOA", "NOME SOCIAL [PESSOA]"],
+    ["Quer ser chamado por Otoniel", "Quer ser chamado por [PESSOA]"],
+  ] as const) {
+    assert.equal(protectClinicalText(text, { detections: NONE }), expected);
+  }
+  for (const text of ["Nome social não informado.", "Nome social: não usa.", "Prefere ser chamada de manhã.", "Foi chamada de urgência."]) {
+    assert.equal(protectClinicalText(text, { detections: NONE }), text);
+  }
+});

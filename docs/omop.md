@@ -67,7 +67,7 @@ metadata along in any export**: the bare table makes an unverified reading look 
 
 ### What the protection does to a text
 
-One pure function (`app/lib/privacy/protect.ts`, policy `union-v1`) is applied to
+One pure function (`app/lib/privacy/protect.ts`, policy `union-v2`) is applied to
 every section, in the coordinates of the original text, ranges united before
 replacing:
 
@@ -75,11 +75,16 @@ replacing:
 | --- | --- |
 | CPF, CNS, phone, e-mail | `[REMOVIDO]` |
 | full dates: `12/03/2026`, `2026-03-12`, `12 de março de 2026`, `março de 2026` | `[DATA]` |
-| the patient's names (including merged cadastros) | `[PACIENTE]` |
-| the registered contacts' names | `[CONTATO]` |
+| the patient's names (including merged cadastros) and dotted initials: `R.V.T.`, `R. Trindade` | `[PACIENTE]` |
+| the registered contacts' names and dotted initials | `[CONTATO]` |
+| the capitalised name after "nome social" or "prefere ser chamada de" | `[PESSOA]` |
 | anything **either** NER model tagged as a person, widened to whole words | `[PESSOA]` |
 
-"Doubt protects": there are no clinical exceptions yet. An exception enters only
+Initials without dots are left alone, because they would be `HAS`, `IAM` or `MAS`.
+
+"Doubt protects": the only clinical exception is a closed list of abbreviations (`P.A.`,
+`F.C.`, `F.R.`, `H.D.A.`, `H.M.A.`, `H.P.P.`, `H.F.`, `A.P.`) before `:` or a number, for the patient whose
+initials are the same. An exception enters only
 with its reason, counter-example, aggregate evidence and a negative test, and
 bumps `PRIVACY_POLICY_VERSION`. A composition is published **whole or not at
 all**: one section without a valid answer from the service blocks the
@@ -254,8 +259,9 @@ Two suites need a real service and are skipped otherwise:
 
 ## Not done yet (see the plan, step 4 onward)
 
-The extended cadastro (initials, social name); the independent recall evaluation of
-the policy; scheduling the nightly job on the server and measuring it on the target
-CPU (step 5, authorization needed); a clinical review of the measurement codes; linking a
+A field for the social name in the registration (today only the cue in the text and the name
+service protect it); the independent recall evaluation of the policy on new real notes; names in
+ALL CAPS, which the models miss more often; scheduling the nightly job on the server and measuring it on the target
+CPU (step 5, authorization needed); linking a
 measurement to its `NOTE`; the OHDSI Data Quality Dashboard. Plugins and the export still
 use the older `scrubClinicalText` rules, without the name service.

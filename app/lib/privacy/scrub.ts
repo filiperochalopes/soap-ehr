@@ -5,7 +5,7 @@
  * 1. patterns for identifiers that have a shape (CPF, CNS, phone, e-mail) -> `[REMOVIDO]`;
  * 2. the names of this record (the patient's and the registered contacts') -> `[PACIENTE]` and
  *    `[CONTATO]`, matched by whole word, ignoring case, accents, no-break spaces and invisible
- *    characters.
+ *    characters; and their dotted initials ("R.V.T.", "R. Trindade").
  *
  * Names of people who are not in the record (a colleague, a neighbour) are NOT detected here.
  */
@@ -26,6 +26,12 @@ export type RecordNames = {
 };
 
 type Label = "[PACIENTE]" | "[CONTATO]";
+type Dictionary = { initials: Map<string, Label>; words: Map<string, Label> };
+
+/** Two or more capitals with dots: "R.V.T.", "R. V. T". Without dots they would be HAS, IAM or MAS. */
+const INITIALS_RE = /(?<![\p{L}\p{N}.])\p{Lu}(?:\.[ \u00A0]?\p{Lu})+(?:\.|(?![\p{L}\p{N}]))/gu;
+/** A patient called Paulo Araújo still has "P.A. 130x85": as a label before ":" or a number, these are not a person. */
+const CLINICAL_INITIALS = new Set(["ap", "fc", "fr", "hda", "hf", "hma", "hpp", "pa"]);
 
 function nameWords(name: string | null | undefined): string[] {
   return normalizePatientName(name)
@@ -33,18 +39,31 @@ function nameWords(name: string | null | undefined): string[] {
     .filter((word) => word.length >= MIN_NAME_WORD_LENGTH);
 }
 
-function buildDictionary(names: RecordNames): Map<string, Label> {
-  const dictionary = new Map<string, Label>();
-  for (const contact of names.contactNames ?? []) {
-    for (const word of nameWords(contact)) {
-      dictionary.set(word, "[CONTATO]");
+/** "Rosângela Varela de Trindade": rvt, rt and rv, and each letter alone, which only counts next to a name. */
+function nameInitials(name: string | null | undefined): string[] {
+  const letters = normalizePatientName(name)
+    .split(" ")
+    .map((word) => word.slice(0, 1))
+    .filter(Boolean);
+  return letters.length < 2 ? letters : [letters.join(""), letters[0]! + letters.at(-1)!, letters[0]! + letters[1]!, ...letters];
+}
+
+function buildDictionary(names: RecordNames): Dictionary {
+  const dictionary: Dictionary = { initials: new Map(), words: new Map() };
+  const add = (name: string, label: Label) => {
+    for (const word of nameWords(name)) {
+      dictionary.words.set(word, label);
     }
+    for (const initials of nameInitials(name)) {
+      dictionary.initials.set(initials, label);
+    }
+  };
+  for (const contact of names.contactNames ?? []) {
+    add(contact, "[CONTATO]");
   }
   const patientNames = typeof names.patientName === "string" ? [names.patientName] : (names.patientName ?? []);
   for (const patientName of patientNames) {
-    for (const word of nameWords(patientName)) {
-      dictionary.set(word, "[PACIENTE]"); // the patient wins when a surname is shared
-    }
+    add(patientName, "[PACIENTE]"); // the patient wins when a surname is shared
   }
   return dictionary;
 }
@@ -97,25 +116,53 @@ export function findRecordNameSpans(text: string, names: RecordNames): LabelledS
   return recordNameHits(text, buildDictionary(names));
 }
 
-function recordNameHits(text: string, dictionary: Map<string, Label>): Array<{ start: number; end: number; label: Label }> {
-  if (!dictionary.size) {
+type Hit = { start: number; end: number; label: Label };
+
+function initialsHits(text: string, initials: Dictionary["initials"]): Hit[] {
+  const hits: Hit[] = [];
+  for (const match of text.matchAll(INITIALS_RE)) {
+    const letters = normalizePatientName(match[0].replace(/[^\p{L}]/gu, ""));
+    const label = initials.get(letters);
+    const end = match.index + match[0].length;
+    if (label && !(CLINICAL_INITIALS.has(letters) && /^\s*[:\d]/.test(text.slice(end)))) {
+      hits.push({ start: match.index, end, label });
+    }
+  }
+  return hits;
+}
+
+/** "R. Trindade" and "Rosângela T.": the lone initial goes with the name it touches. */
+function withLoneInitials(text: string, hit: Hit, initials: Dictionary["initials"]): Hit {
+  const known = (letter: string | undefined) => letter !== undefined && initials.has(normalizePatientName(letter));
+  const before = /(?<![\p{L}\p{N}.])(\p{Lu})\.[ \u00A0]?$/u.exec(text.slice(0, hit.start));
+  const after = /^[ \u00A0](\p{Lu})\.(?![ \u00A0]?\p{L}\.)/u.exec(text.slice(hit.end));
+  return {
+    end: known(after?.[1]) ? hit.end + after![0].length : hit.end,
+    label: hit.label,
+    start: known(before?.[1]) ? before!.index : hit.start,
+  };
+}
+
+function recordNameHits(text: string, dictionary: Dictionary): Hit[] {
+  if (!dictionary.words.size && !dictionary.initials.size) {
     return [];
   }
 
   const { folded, starts, ends } = fold(text);
-  const hits: Array<{ start: number; end: number; label: Label }> = [];
-
+  const found = initialsHits(text, dictionary.initials);
   for (const match of folded.matchAll(/[a-z0-9]+/g)) {
-    const label = dictionary.get(match[0]);
-    if (!label) {
-      continue;
+    const label = dictionary.words.get(match[0]);
+    if (label) {
+      const word = { start: starts[match.index]!, end: ends[match.index + match[0].length - 1]!, label };
+      found.push(withLoneInitials(text, word, dictionary.initials));
     }
+  }
 
-    const start = starts[match.index];
-    const end = ends[match.index + match[0].length - 1];
+  const hits: Hit[] = [];
+  for (const { start, end, label } of found.sort((left, right) => left.start - right.start)) {
     const previous = hits.at(-1);
-    if (previous && previous.label === label && /^\s*$/.test(text.slice(previous.end, start))) {
-      previous.end = end; // "Marina Almeida" becomes one placeholder
+    if (previous && (start < previous.end || (previous.label === label && /^\s*$/.test(text.slice(previous.end, start))))) {
+      previous.end = Math.max(previous.end, end); // "Marina Almeida" becomes one placeholder
     } else {
       hits.push({ start, end, label });
     }
@@ -124,7 +171,7 @@ function recordNameHits(text: string, dictionary: Map<string, Label>): Array<{ s
   return hits;
 }
 
-function replaceRecordNames(text: string, dictionary: Map<string, Label>): string {
+function replaceRecordNames(text: string, dictionary: Dictionary): string {
   let result = text;
   for (const hit of recordNameHits(text, dictionary).reverse()) {
     result = result.slice(0, hit.start) + hit.label + result.slice(hit.end);
