@@ -60,6 +60,7 @@ Use estas regras quando a tool calcular risco cardiovascular PREVENT/AHA ou estr
 - Para dado complementar, "não informado" **não** significa "ausente": nunca o preencha com falso ou zero.
 - Nos campos sim/não do PREVENT (\`anti_hipertensivo\`, \`estatinas\`, \`tabagismo\` e \`diabetes\`), **sempre envie o campo**: o PREVENT os exige, mesmo que o esquema da tool os mostre como opcionais. Use falso quando o texto não citar, conforme as inferências operacionais permitidas, e não pergunte por eles antes de chamar a tool.
 - Nunca apresente tabela ou classificação sem o retorno da tool.
+- Idade: envie \`idade_anos\` com a idade da linha "Paciente". **Nunca** envie \`data_nascimento\`: o texto não a traz, e uma data inventada muda o risco.
 - Se a tool devolver erro, não repita a chamada com valores inventados nem estimados.
 
 ## Como ler o retorno da tool
@@ -110,8 +111,8 @@ const STATIN_TOOL_GUIDANCE = `
 - O bloco lista tudo o que foi citado, não o que está em uso. Deixe de fora o que foi suspenso, o que ainda será iniciado, o que é de outra pessoa ou alergia. Se a dose mudou, use a que está em uso quando o LDL-c foi colhido.
 - A dose do bloco é por unidade. Ajuste \`dose_mg\` se o paciente toma mais ou menos de uma unidade por vez, e \`vezes_ao_dia\` pela posologia escrita. "Dose não identificada": procure a dose no texto; se não houver, envie nula.
 - Envie \`medicacoes: []\` somente se o paciente não usa antilipêmico.
-- \`categoria_risco\`: use apenas a categoria **escrita** no texto (baixo, intermediário, alto, muito alto ou extremo). Nunca deduza a categoria a partir de doenças, idade ou exames.
-- \`ldl_mg_dl\`: o resultado de LDL-c mais recente, nunca uma meta.
+- \`categoria_risco\`: use exatamente a da linha "Categoria de risco cardiovascular", no início do texto, já definida pelo sistema. Ignore qualquer outro "risco" citado (queda, gestação, pé diabético) e nunca deduza outra categoria.
+- \`ldl_mg_dl\`: o resultado de LDL-c mais recente, nunca uma meta. Valor sem unidade está em mg/dL: use-o, sem pedir confirmação.
 - \`ldl_basal_mg_dl\` é **opcional**: envie só se o texto disser que o valor é de antes do tratamento. **Nunca** pergunte por ele nem deixe de chamar a tool por causa dele.
 - Dose estranha ou não identificada não impede a chamada: quem avalia é a tool.
 - O sistema mostra o relatório da própria tool. Depois de um retorno \`status: ok\`, responda apenas "Cálculo concluído."
@@ -156,14 +157,13 @@ Liste perguntas clínicas objetivas apenas para os itens retornados pela tool co
 };
 
 const STATIN_MISSING_DATA: MissingDataInstructions = {
-  rule: `- **Sempre** chame a tool. Única exceção: a categoria de risco cardiovascular ou o resultado de LDL-c não estão escritos no texto. Nenhum outro dado ausente, duvidoso ou opcional impede a chamada, e "risco alto" já é uma categoria completa: não peça para confirmá-la.`,
-  format: `### Se a categoria de risco ou o LDL-c não estiverem escritos:
+  rule: `- **Sempre** chame a tool. Única exceção: o resultado de LDL-c não está escrito no texto. Nenhum outro dado ausente, duvidoso ou opcional impede a chamada.`,
+  format: `### Se o resultado de LDL-c não estiver escrito:
 
-Responda somente com esta seção, sem tabela, pedindo apenas o que falta entre esses dois:
+Responda somente com esta seção:
 
 ## Informações adicionais solicitadas
 
-- Categoria de risco cardiovascular: calcule o risco e registre a categoria na nota.
 - Resultado de LDL-c mais recente.`,
 };
 
@@ -226,19 +226,21 @@ export function buildUserMessage(
   toolName: string,
   toolTitle: string,
   soapText: string,
-  medications: readonly DetectedMedication[] = [],
+  medications?: readonly DetectedMedication[],
+  quiet = false,
 ) {
+  const detected = medications ?? (isStatinTool(toolName) ? [] : null);
   const extraction = isStatinTool(toolName)
-    ? `Se a categoria de risco cardiovascular e o LDL-c estiverem escritos no texto, chame a tool agora, sem perguntar mais nada. Se um deles não estiver, peça somente ele.`
+    ? `Se o LDL-c estiver escrito no texto, chame a tool agora, sem perguntar mais nada. Se não estiver, peça somente ele.`
     : !isImcToolName(toolName) && isPreventTool(toolName, toolTitle)
       ? `Extraia do texto os valores disponíveis e chame a tool sempre, mesmo que parte dos dados esteja ausente: a tool informa o que falta. Omita o que não estiver no texto; nunca invente valores. Exceção: envie sempre \`anti_hipertensivo\`, \`estatinas\`, \`tabagismo\` e \`diabetes\`, com falso quando o texto não os citar.`
       : `Extraia do texto os valores necessários e chame a tool. Se faltarem dados obrigatórios, não chame a tool — responda com "Informações adicionais solicitadas" listando o que precisa ser perguntado ao médico.`;
 
   return `Por favor, calcule **${toolTitle}** usando a tool \`${toolName}\` com base no SOAP clínico anonimizado abaixo.
 
-${extraction}
+${extraction}${quiet ? " O sistema monta o relatório: depois de um retorno \`status: ok\`, responda apenas \"Cálculo concluído.\", sem tabela nem interpretação." : ""}
 
-${isStatinTool(toolName) ? `${describeMedications(medications)}\n\n` : ""}---
+${detected ? `${describeMedications(detected)}\n\n` : ""}---
 
 ${soapText}`;
 }
@@ -253,7 +255,7 @@ export type ToolResultSummary = {
 };
 
 /** Parses a tool payload that may arrive as an object, as JSON text or wrapped in an error message. */
-function parseToolPayload(raw: unknown): Record<string, unknown> | null {
+export function parseToolPayload(raw: unknown): Record<string, unknown> | null {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
   if (typeof raw !== "string") return null;
 
@@ -294,8 +296,10 @@ export async function runSingleToolAgent(input: {
   toolName: string;
   toolTitle: string;
   soapText: string;
-  /** Lipid-lowering drugs found in `soapText`; used only by the statin calculator. */
+  /** Lipid-lowering drugs found in `soapText`; sent only for the statin adjustment. */
   medications?: readonly DetectedMedication[];
+  /** The caller writes the report from the tool's data: the model's closing text is kept to one line. */
+  quiet?: boolean;
   patientMeta: { ageLabel: string; sex: string };
 }): Promise<AgentResult> {
   const model = getDefaultChatModel();
@@ -333,7 +337,7 @@ export async function runSingleToolAgent(input: {
     const result = await agent.invoke({
       messages: [
         new SystemMessage(buildSystemPrompt(exposedToolName, input.toolTitle)),
-        new HumanMessage(buildUserMessage(exposedToolName, input.toolTitle, input.soapText, input.medications)),
+        new HumanMessage(buildUserMessage(exposedToolName, input.toolTitle, input.soapText, input.medications, input.quiet)),
       ],
     });
 

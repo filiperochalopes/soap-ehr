@@ -1,5 +1,6 @@
 import { requireUserSession } from "~/lib/auth.server";
 import { runSingleToolAgent } from "~/lib/ai/mcp.server";
+import { runStatinAdjustment } from "~/lib/ai/statin-adjustment.server";
 import { getPatientClinicalCompositions } from "~/lib/ehr/compositions.server";
 import { isStatinTool, parseMedicationAnswers } from "~/lib/medications/adjustment";
 import { detectLipidDrugs } from "~/lib/medications/detect";
@@ -122,7 +123,7 @@ export async function action({
   }
 
   try {
-    const { narrative, toolResults } = await runSingleToolAgent({
+    const { narrative, toolResults } = await (detected ? runStatinAdjustment : runSingleToolAgent)({
       toolName,
       toolTitle,
       soapText: anonymized.text,

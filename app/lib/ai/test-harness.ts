@@ -61,7 +61,7 @@ function modelAnswer(reply: ModelReply, request: AnthropicRequest) {
   );
 }
 
-/** A calculator MCP with the `imc` and `ajuste_estatina` tools; `calls` records what the agent sent it. */
+/** A calculator MCP with the `imc`, `ajuste_estatina` and Brazilian risk tools; `calls` records what the agent sent it. */
 async function calcServer(request: Request, calls: FakeNetwork["calcToolCalls"]) {
   const server = new McpServer({ name: "calc-fake", version: "1.0.0" });
   server.registerTool(
@@ -86,8 +86,35 @@ async function calcServer(request: Request, calls: FakeNetwork["calcToolCalls"])
     },
     async (args) => {
       calls.push({ args, name: "ajuste_estatina" });
-      const text = JSON.stringify({ human_readable: "**🔴 Precisa de ajuste**", status: "ok" });
+      const text = JSON.stringify({
+        human_readable: "**🔴 Precisa de ajuste**",
+        resultado: { categoria_risco: args.categoria_risco },
+        status: "ok",
+      });
       return { content: [{ text, type: "text" as const }] };
+    },
+  );
+  server.registerTool(
+    "diretriz_br_dislipidemia_2025_risco_cardiovascular",
+    { description: "Risco cardiovascular.", inputSchema: { idade_anos: z.number().optional(), pas: z.number().optional() }, title: "Risco cardiovascular" },
+    async (args) => {
+      calls.push({ args, name: "diretriz_br_dislipidemia_2025_risco_cardiovascular" });
+      // Same shapes as the real server: insufficient data comes back as an error with the payload in its text.
+      const payload =
+        args.pas === undefined
+          ? { faltantes: [{ key: "pas", label: "PAS" }, { key: "ct", label: "Colesterol total" }], resultado: { inputs_used: { ldl_mg_dl: null }, risk_category: null }, status: "insufficient_data" }
+          : {
+              avisos: [],
+              faltantes: [],
+              resultado: {
+                direct_classifiers_present: [{ label: "Doença aterosclerótica significativa" }],
+                inputs_used: { age: args.idade_anos ?? 62, ldl_mg_dl: 90, sbp_mmhg: args.pas, sex: "male" },
+                prevent: { can_calculate: true, risks_10y_percent: { total_cvd: 18.1 }, risks_30y_percent: { total_cvd: 48 } },
+                risk_category: "muito_alto",
+              },
+              status: "ok",
+            };
+      return { content: [{ text: JSON.stringify(payload), type: "text" as const }], isError: payload.status !== "ok" };
     },
   );
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, sessionIdGenerator: undefined });

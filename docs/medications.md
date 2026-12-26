@@ -23,6 +23,16 @@ is the calculator's own report, not the model's wording.
 
 The search runs on the de-identified text, so a question cannot carry a name into the request to the model.
 
+## The risk category
+
+A category written in the current note is used as it is. It has to be named as cardiovascular (`Risco cardiovascular alto`,
+`RCV alto`, `muito alto risco CV`): `baixo risco de queda` is not one, and two different ones count as none. It is read by
+rule (`findWrittenCategory`), not by the model. Otherwise `app/lib/ai/statin-adjustment.server.ts` runs the
+Brazilian risk calculator on the same text, uses its category and shows both results together: category, PREVENT, criteria
+and the data it used. An adjustment the model made with any other category is refused, and so is a risk calculated
+with an age or sex other than the patient's. If the risk
+cannot be calculated, the screen lists what is missing. Nothing is written in the note.
+
 ## The catalog
 
 `catalog.ts` is maintained by hand. Brands and compositions come from the open data of ANVISA
@@ -36,4 +46,3 @@ file that are one or two letters away from a catalog name; review it when the ca
 ## Limits
 
 - Only lipid-lowering drugs. Tested with invented notes, not with real ones.
-- The risk category has to be written in the note; it is never inferred.

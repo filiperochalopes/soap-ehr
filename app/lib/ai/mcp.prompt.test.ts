@@ -38,6 +38,11 @@ test("the cardiovascular prompt separates missing required data from complementa
   }
 });
 
+test("the cardiovascular prompt sends the age, never a made-up birth date", () => {
+  assert.match(buildSystemPrompt(BR_TOOL, BR_TITLE), /envie `idade_anos`.*\*\*Nunca\*\* envie `data_nascimento`/);
+  assert.match(buildUserMessage(BR_TOOL, BR_TITLE, SOAP_COMPLETE, undefined, true), /responda apenas "Cálculo concluído\."/);
+});
+
 test("the cardiovascular prompt keeps the table format and drops the generic missing-data fallback", () => {
   const prompt = buildSystemPrompt(BR_TOOL, BR_TITLE);
   assert.match(prompt, /\| Item \| 5 anos \| 10 anos \| 30 anos \| Observação \|/);
@@ -75,7 +80,7 @@ test("the statin prompt sends only what is in use, never infers the risk, and is
   for (const name of ["ajuste_estatina", "mcp__calc__ajuste_estatina"]) {
     const system = buildSystemPrompt(name, "Ajuste de estatina");
     assert.match(system, /em uso atual pelo paciente/);
-    assert.match(system, /Nunca deduza a categoria/);
+    assert.match(system, /nunca deduza outra categoria/);
     assert.doesNotMatch(system, SKIP_TOOL_RULE); // the generic rule made a real model ask for optional data
     assert.match(system, /\*\*Sempre\*\* chame a tool\. Única exceção/);
     assert.match(system, /`ldl_basal_mg_dl` é \*\*opcional\*\*.*\*\*Nunca\*\* pergunte por ele/);
