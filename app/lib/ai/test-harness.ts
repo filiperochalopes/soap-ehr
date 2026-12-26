@@ -61,7 +61,7 @@ function modelAnswer(reply: ModelReply, request: AnthropicRequest) {
   );
 }
 
-/** A calculator MCP with one `imc` tool; `calls` records what the agent sent it. */
+/** A calculator MCP with the `imc` and `ajuste_estatina` tools; `calls` records what the agent sent it. */
 async function calcServer(request: Request, calls: FakeNetwork["calcToolCalls"]) {
   const server = new McpServer({ name: "calc-fake", version: "1.0.0" });
   server.registerTool(
@@ -75,6 +75,19 @@ async function calcServer(request: Request, calls: FakeNetwork["calcToolCalls"])
       calls.push({ args, name: "imc" });
       const imc = Math.round((args.peso_kg / args.altura_m ** 2) * 10) / 10;
       return { content: [{ text: JSON.stringify({ categoria: "sobrepeso", imc }), type: "text" as const }] };
+    },
+  );
+  server.registerTool(
+    "ajuste_estatina",
+    {
+      description: "Ajuste de estatina.",
+      inputSchema: { categoria_risco: z.string(), ldl_mg_dl: z.number(), medicacoes: z.array(z.record(z.string(), z.unknown())) },
+      title: "Ajuste de estatina",
+    },
+    async (args) => {
+      calls.push({ args, name: "ajuste_estatina" });
+      const text = JSON.stringify({ human_readable: "**🔴 Precisa de ajuste**", status: "ok" });
+      return { content: [{ text, type: "text" as const }] };
     },
   );
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true, sessionIdGenerator: undefined });

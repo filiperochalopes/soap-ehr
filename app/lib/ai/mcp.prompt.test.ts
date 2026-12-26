@@ -71,6 +71,20 @@ test("the IMC prompts keep the original missing-data behaviour and output format
   }
 });
 
+test("the statin prompt sends only what is in use, never infers the risk, and is not the cardiovascular one", () => {
+  for (const name of ["ajuste_estatina", "mcp__calc__ajuste_estatina"]) {
+    const system = buildSystemPrompt(name, "Ajuste de estatina");
+    assert.match(system, /em uso atual pelo paciente/);
+    assert.match(system, /Nunca deduza a categoria/);
+    assert.doesNotMatch(system, SKIP_TOOL_RULE); // the generic rule made a real model ask for optional data
+    assert.match(system, /\*\*Sempre\*\* chame a tool\. Única exceção/);
+    assert.match(system, /`ldl_basal_mg_dl` é \*\*opcional\*\*.*\*\*Nunca\*\* pergunte por ele/);
+    assert.ok(!system.includes("Risco PREVENT basal"));
+    assert.match(buildUserMessage(name, "Ajuste de estatina", SOAP_INCOMPLETE), /reconhecidos pelo catálogo do prontuário: nenhum/);
+  }
+  assert.ok(!buildUserMessage("imc", "IMC", SOAP_INCOMPLETE).includes("catálogo do prontuário"));
+});
+
 test("a tool without specific guidance keeps the generic prompts", () => {
   const system = buildSystemPrompt("egfr", "eGFR");
   assert.match(system, /não chame a tool/);

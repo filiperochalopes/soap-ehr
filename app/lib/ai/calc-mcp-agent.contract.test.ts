@@ -42,6 +42,31 @@ test("the model's tool call reaches the calculator MCP, and its result comes bac
   }
 });
 
+test("the statin calculator gets the catalog's names, and its own report is shown instead of the model's text", async () => {
+  const args = { categoria_risco: "alto", ldl_mg_dl: 105, medicacoes: [{ dose_mg: 20, nome: "rosuvastatina" }] };
+  const network = installFakeNetwork({
+    replies: [{ toolCall: { input: args, name: "ajuste_estatina" } }, { text: "Texto do modelo que não deve aparecer." }],
+  });
+  try {
+    const result = await runSingleToolAgent({
+      ...input,
+      medications: [{ ingredients: [{ doseMg: 20, name: "rosuvastatina" }], written: "Trezor 20 mg" }],
+      soapText: "Risco alto. LDL 105. Em uso de Trezor 20 mg.",
+      toolName: "ajuste_estatina",
+      toolTitle: "Ajuste de estatina",
+    });
+
+    assert.deepEqual(network.calcToolCalls, [{ args, name: "ajuste_estatina" }]);
+    assert.equal(
+      result.narrative,
+      "**Dados usados:** risco alto; LDL-c 105 mg/dL; em uso de rosuvastatina 20 mg.\n\n**🔴 Precisa de ajuste**",
+    );
+    assert.match(JSON.stringify(network.anthropic[0]!.messages), /Trezor 20 mg.*rosuvastatina \(20 mg\)/);
+  } finally {
+    network.restore();
+  }
+});
+
 test("a tool the calculator does not offer fails before the model is called", async () => {
   const network = installFakeNetwork({ replies: [] });
   try {

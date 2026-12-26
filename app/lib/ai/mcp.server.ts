@@ -4,6 +4,8 @@ import { createReactAgent } from "@langchain/langgraph/prebuilt";
 
 import { getCalcMcpUrl } from "~/lib/ai/calc-mcp-url.server";
 import { getDefaultChatModel } from "~/lib/ai/provider.server";
+import { describeMedications, isStatinTool, statinReport } from "~/lib/medications/adjustment";
+import type { DetectedMedication } from "~/lib/medications/detect";
 
 export type ToolCallResult = {
   toolName: string;
@@ -101,6 +103,20 @@ Se a tool retornar \`insufficient_data\`, use apenas:
 Liste perguntas objetivas para permitir o cálculo. Não apresente tabela nem classificação.
 `.trim();
 
+const STATIN_TOOL_GUIDANCE = `
+## Orientações específicas — ajuste de estatina
+
+- \`medicacoes\`: envie **somente** antilipêmicos **em uso atual pelo paciente**, com os nomes e as doses do bloco "Antilipêmicos reconhecidos pelo catálogo do prontuário", um item por princípio ativo. Nunca acrescente fármaco que não esteja no bloco.
+- O bloco lista tudo o que foi citado, não o que está em uso. Deixe de fora o que foi suspenso, o que ainda será iniciado, o que é de outra pessoa ou alergia. Se a dose mudou, use a que está em uso quando o LDL-c foi colhido.
+- A dose do bloco é por unidade. Ajuste \`dose_mg\` se o paciente toma mais ou menos de uma unidade por vez, e \`vezes_ao_dia\` pela posologia escrita. "Dose não identificada": procure a dose no texto; se não houver, envie nula.
+- Envie \`medicacoes: []\` somente se o paciente não usa antilipêmico.
+- \`categoria_risco\`: use apenas a categoria **escrita** no texto (baixo, intermediário, alto, muito alto ou extremo). Nunca deduza a categoria a partir de doenças, idade ou exames.
+- \`ldl_mg_dl\`: o resultado de LDL-c mais recente, nunca uma meta.
+- \`ldl_basal_mg_dl\` é **opcional**: envie só se o texto disser que o valor é de antes do tratamento. **Nunca** pergunte por ele nem deixe de chamar a tool por causa dele.
+- Dose estranha ou não identificada não impede a chamada: quem avalia é a tool.
+- O sistema mostra o relatório da própria tool. Depois de um retorno \`status: ok\`, responda apenas "Cálculo concluído."
+`.trim();
+
 function isPreventTool(toolName?: string, toolTitle?: string) {
   const text = `${toolName ?? ""} ${toolTitle ?? ""}`.toLowerCase();
   return (
@@ -137,6 +153,18 @@ const CARDIOVASCULAR_MISSING_DATA: MissingDataInstructions = {
 Liste perguntas clínicas objetivas apenas para os itens retornados pela tool como faltantes. Não use nomes de variáveis técnicas (e.g. \`peso_kg\`) — use linguagem clínica direta:
 - "Qual o peso atual do paciente em kg?"
 - "Qual o valor de pressão arterial sistólica?"`,
+};
+
+const STATIN_MISSING_DATA: MissingDataInstructions = {
+  rule: `- **Sempre** chame a tool. Única exceção: a categoria de risco cardiovascular ou o resultado de LDL-c não estão escritos no texto. Nenhum outro dado ausente, duvidoso ou opcional impede a chamada, e "risco alto" já é uma categoria completa: não peça para confirmá-la.`,
+  format: `### Se a categoria de risco ou o LDL-c não estiverem escritos:
+
+Responda somente com esta seção, sem tabela, pedindo apenas o que falta entre esses dois:
+
+## Informações adicionais solicitadas
+
+- Categoria de risco cardiovascular: calcule o risco e registre a categoria na nota.
+- Resultado de LDL-c mais recente.`,
 };
 
 function buildBasePrompt(missing: MissingDataInstructions) {
@@ -183,6 +211,10 @@ export function buildSystemPrompt(toolName?: string, toolTitle?: string) {
     return `${buildBasePrompt(DEFAULT_MISSING_DATA)}\n\n${IMC_TOOL_GUIDANCE}`;
   }
 
+  if (isStatinTool(toolName)) {
+    return `${buildBasePrompt(STATIN_MISSING_DATA)}\n\n${STATIN_TOOL_GUIDANCE}`;
+  }
+
   if (isPreventTool(toolName, toolTitle)) {
     return `${buildBasePrompt(CARDIOVASCULAR_MISSING_DATA)}\n\n${PREVENT_TOOL_GUIDANCE}`;
   }
@@ -190,9 +222,15 @@ export function buildSystemPrompt(toolName?: string, toolTitle?: string) {
   return buildBasePrompt(DEFAULT_MISSING_DATA);
 }
 
-export function buildUserMessage(toolName: string, toolTitle: string, soapText: string) {
-  const extraction =
-    !isImcToolName(toolName) && isPreventTool(toolName, toolTitle)
+export function buildUserMessage(
+  toolName: string,
+  toolTitle: string,
+  soapText: string,
+  medications: readonly DetectedMedication[] = [],
+) {
+  const extraction = isStatinTool(toolName)
+    ? `Se a categoria de risco cardiovascular e o LDL-c estiverem escritos no texto, chame a tool agora, sem perguntar mais nada. Se um deles não estiver, peça somente ele.`
+    : !isImcToolName(toolName) && isPreventTool(toolName, toolTitle)
       ? `Extraia do texto os valores disponíveis e chame a tool sempre, mesmo que parte dos dados esteja ausente: a tool informa o que falta. Omita o que não estiver no texto; nunca invente valores. Exceção: envie sempre \`anti_hipertensivo\`, \`estatinas\`, \`tabagismo\` e \`diabetes\`, com falso quando o texto não os citar.`
       : `Extraia do texto os valores necessários e chame a tool. Se faltarem dados obrigatórios, não chame a tool — responda com "Informações adicionais solicitadas" listando o que precisa ser perguntado ao médico.`;
 
@@ -200,7 +238,7 @@ export function buildUserMessage(toolName: string, toolTitle: string, soapText: 
 
 ${extraction}
 
----
+${isStatinTool(toolName) ? `${describeMedications(medications)}\n\n` : ""}---
 
 ${soapText}`;
 }
@@ -256,6 +294,8 @@ export async function runSingleToolAgent(input: {
   toolName: string;
   toolTitle: string;
   soapText: string;
+  /** Lipid-lowering drugs found in `soapText`; used only by the statin calculator. */
+  medications?: readonly DetectedMedication[];
   patientMeta: { ageLabel: string; sex: string };
 }): Promise<AgentResult> {
   const model = getDefaultChatModel();
@@ -293,7 +333,7 @@ export async function runSingleToolAgent(input: {
     const result = await agent.invoke({
       messages: [
         new SystemMessage(buildSystemPrompt(exposedToolName, input.toolTitle)),
-        new HumanMessage(buildUserMessage(exposedToolName, input.toolTitle, input.soapText)),
+        new HumanMessage(buildUserMessage(exposedToolName, input.toolTitle, input.soapText, input.medications)),
       ],
     });
 
@@ -325,6 +365,17 @@ export async function runSingleToolAgent(input: {
         }
         return { toolName: msg.name ?? "unknown", toolCallId: msg.tool_call_id, raw };
       });
+
+    if (isStatinTool(input.toolName)) {
+      const calls = result.messages.flatMap(
+        (m) => (m as { tool_calls?: Array<{ name: string; args: Record<string, unknown> }> }).tool_calls ?? [],
+      );
+      const report = statinReport(calls, toolResults);
+      if (report) {
+        console.log("[mcp] tool calls:", toolCalls, "results:", toolResults.map(summarizeToolResult));
+        return { narrative: report, toolResults };
+      }
+    }
 
     const last = result.messages[result.messages.length - 1];
     if (!last) {

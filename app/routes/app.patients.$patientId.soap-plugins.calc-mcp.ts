@@ -1,6 +1,8 @@
 import { requireUserSession } from "~/lib/auth.server";
 import { runSingleToolAgent } from "~/lib/ai/mcp.server";
 import { getPatientClinicalCompositions } from "~/lib/ehr/compositions.server";
+import { isStatinTool, parseMedicationAnswers } from "~/lib/medications/adjustment";
+import { detectLipidDrugs } from "~/lib/medications/detect";
 import { prisma } from "~/lib/prisma.server";
 import { buildAnonymizedSoapText } from "~/lib/soap-plugins/anonymize";
 
@@ -111,11 +113,20 @@ export async function action({
     });
   }
 
+  // Only the de-identified text is searched, so a question can never carry a name into the model's request.
+  const detected = isStatinTool(toolName)
+    ? detectLipidDrugs(anonymized.text, parseMedicationAnswers(formData.get("medicationAnswers")))
+    : null;
+  if (detected?.questions.length) {
+    return Response.json({ medicationQuestions: detected.questions });
+  }
+
   try {
     const { narrative, toolResults } = await runSingleToolAgent({
       toolName,
       toolTitle,
       soapText: anonymized.text,
+      medications: detected?.medications,
       patientMeta: { ageLabel: anonymized.ageLabel, sex: anonymized.sex },
     });
     return Response.json({ narrative, toolResults, request: anonymized.text });

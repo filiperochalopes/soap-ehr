@@ -3,11 +3,13 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { DebugJsonModal } from "~/components/soap-plugins/DebugJsonModal";
+import { MedicationQuestions } from "~/components/soap-plugins/MedicationQuestions";
 import { PluginCard } from "~/components/soap-plugins/PluginCard";
 import { SegmentedControl } from "~/components/soap-plugins/SegmentedControl";
 import { loadEncryptedDraft, migratePlainSessionDraft } from "~/lib/encrypted-draft-storage";
 import type { ToolCallResult } from "~/lib/ai/mcp.server";
 import type { CalcMcpTool } from "~/routes/app.patients.$patientId.soap-plugins.calc-mcp-tools";
+import type { MedicationAnswers, MedicationQuestion } from "~/lib/medications/detect";
 import type { SoapPluginCardProps } from "~/lib/soap-plugins/types";
 import { formatPatientAge } from "~/lib/utils";
 
@@ -17,6 +19,7 @@ type CalcMcpResponse = {
   narrative?: string;
   toolResults?: ToolCallResult[];
   request?: unknown;
+  medicationQuestions?: MedicationQuestion[];
   error?: string;
 };
 
@@ -74,20 +77,22 @@ function ToolSubcard(props: {
   const [debugOpen, setDebugOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<CalcMcpResponse | null>(null);
+  const [answers, setAnswers] = useState<MedicationAnswers>({});
 
   const narrative = result?.narrative ?? null;
   const toolResults = result?.toolResults ?? null;
   const requestData = result?.request ?? null;
   const error = result?.error ?? null;
+  const questions = result?.medicationQuestions ?? null;
   const hasToolResults = Boolean(toolResults?.length);
-  const hasResult = narrative !== null || error !== null || hasToolResults;
+  const hasResult = narrative !== null || error !== null || questions !== null || hasToolResults;
 
   // Auto-expand when result arrives
   useEffect(() => {
     if (hasResult) setOpen(true);
   }, [hasResult]);
 
-  async function handleRun() {
+  async function handleRun(confirmed: MedicationAnswers = answers) {
     const draft = (await readDraft(props.draftStorageKey)) ?? {};
     const formData = new FormData();
     formData.set("toolName", props.tool.name);
@@ -97,6 +102,7 @@ function ToolSubcard(props: {
     formData.set("objective", draft.objective ?? "");
     formData.set("assessment", draft.assessment ?? "");
     formData.set("plan", draft.plan ?? "");
+    formData.set("medicationAnswers", JSON.stringify(confirmed));
 
     setIsRunning(true);
     setResult(null);
@@ -154,7 +160,7 @@ function ToolSubcard(props: {
         <button
           className="grid size-8 place-items-center rounded border border-term-line text-term-accent transition hover:border-term-accent disabled:cursor-not-allowed disabled:opacity-40"
           disabled={isRunning}
-          onClick={handleRun}
+          onClick={() => void handleRun()}
           title={`Executar ${props.tool.title}`}
           type="button"
         >
@@ -178,6 +184,17 @@ function ToolSubcard(props: {
             </p>
           ) : null}
 
+          {questions ? (
+            <MedicationQuestions
+              onConfirm={(confirmed) => {
+                const next = { ...answers, ...confirmed };
+                setAnswers(next);
+                void handleRun(next);
+              }}
+              questions={questions}
+            />
+          ) : null}
+
           {narrative ? (
             <div className="relative">
               {toolResults ? (
@@ -191,7 +208,7 @@ function ToolSubcard(props: {
                   <CurlyBracesIcon />
                 </button>
               ) : null}
-              <div className="mcp-result rounded border border-term-line p-4">
+              <div className="mcp-result rounded border border-term-line p-4 [&>p:first-child]:pr-12">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{narrative}</ReactMarkdown>
               </div>
             </div>
